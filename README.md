@@ -1,4 +1,4 @@
-# Signcast — Digital Signage (Yodeck-style MVP)
+# G-Tech Digital Signage
 
 Self-hosted digital signage for Ubuntu: modern dashboard, realtime push, and Android 12+ player APK.
 

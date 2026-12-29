@@ -43,13 +43,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           <Link
             href="/dashboard"
             style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "0.65rem",
               fontFamily: "var(--font-display)",
               fontWeight: 800,
-              fontSize: "1.35rem",
-              letterSpacing: "-0.03em",
+              fontSize: "1.05rem",
+              letterSpacing: "-0.02em",
+              lineHeight: 1.15,
             }}
           >
-            Signcast
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.svg" alt="G-Tech" width={36} height={36} />
+            <span>
+              G-Tech
+              <span style={{ display: "block", fontSize: "0.78rem", fontWeight: 650, color: "var(--muted)" }}>
+                Digital Signage
+              </span>
+            </span>
           </Link>
           <nav style={{ display: "flex", gap: "0.35rem" }}>
             {links.map((link) => {

@@ -73,10 +73,16 @@ fun PairingScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "Signcast",
+            text = "G-Tech",
             color = Color.White,
-            fontSize = 42.sp,
+            fontSize = 40.sp,
             fontWeight = FontWeight.Bold,
+        )
+        Text(
+            text = "Digital Signage",
+            color = Accent,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
         )
         Text(
             text = if (state.deviceToken == null) "Enter pairing code from the dashboard" else state.status,

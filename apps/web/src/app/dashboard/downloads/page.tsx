@@ -104,8 +104,8 @@ export default function DownloadsPage() {
           Downloads
         </h1>
         <p style={{ color: "var(--muted)", margin: "0.4rem 0 0" }}>
-          Publish the Signcast Player APK for phones and Android TV boxes. New uploads become the
-          latest update.
+          Publish the G-Tech Digital Signage player APK for phones and Android TV boxes. New uploads
+          become the latest update.
         </p>
       </div>
 

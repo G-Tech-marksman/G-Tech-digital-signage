@@ -42,17 +42,24 @@ export default function LoginPage() {
     >
       <div className="panel fade-up" style={{ width: "min(420px, 100%)", padding: "2rem" }}>
         <div style={{ marginBottom: "1.75rem" }}>
-          <div
-            style={{
-              fontFamily: "var(--font-display)",
-              fontSize: "2rem",
-              fontWeight: 800,
-              letterSpacing: "-0.03em",
-            }}
-          >
-            Signcast
+          <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/logo.svg" alt="G-Tech" width={48} height={48} />
+            <div
+              style={{
+                fontFamily: "var(--font-display)",
+                fontSize: "1.65rem",
+                fontWeight: 800,
+                letterSpacing: "-0.03em",
+                lineHeight: 1.15,
+              }}
+            >
+              G-Tech
+              <br />
+              Digital Signage
+            </div>
           </div>
-          <p style={{ color: "var(--muted)", margin: "0.4rem 0 0" }}>
+          <p style={{ color: "var(--muted)", margin: "0.75rem 0 0" }}>
             Sign in to push content to your screens.
           </p>
         </div>

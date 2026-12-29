@@ -9,7 +9,7 @@
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher_foreground"
-        android:label="Signcast Player"
+        android:label="G-Tech Digital Signage"
         android:networkSecurityConfig="@xml/network_security_config"
         android:supportsRtl="true"
         android:theme="@style/Theme.SigncastPlayer"
