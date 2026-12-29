@@ -1,0 +1,83 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String   @default("Admin")
+  role         String   @default("admin") // admin | operator
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+}
+
+model Screen {
+  id                String    @id @default(cuid())
+  name              String
+  pairingCode       String?   @unique
+  deviceToken       String?   @unique
+  status            String    @default("offline") // online | offline | unpaired
+  lastSeenAt        DateTime?
+  currentPlaylistId String?
+  playlistRevision  Int       @default(0)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  currentPlaylist Playlist? @relation(fields: [currentPlaylistId], references: [id], onDelete: SetNull)
+}
+
+model MediaAsset {
+  id         String   @id @default(cuid())
+  type       String // image | video
+  filename   String
+  storedName String
+  mime       String
+  sizeBytes  Int
+  durationMs Int?
+  createdAt  DateTime @default(now())
+
+  playlistItems PlaylistItem[]
+}
+
+model Playlist {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  items   PlaylistItem[]
+  screens Screen[]
+}
+
+model PlaylistItem {
+  id         String @id @default(cuid())
+  playlistId String
+  mediaId    String
+  position   Int
+  durationMs Int    @default(10000)
+
+  playlist Playlist    @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  media    MediaAsset  @relation(fields: [mediaId], references: [id], onDelete: Cascade)
+
+  @@unique([playlistId, position])
+}
+
+model ApkRelease {
+  id          String   @id @default(cuid())
+  versionName String
+  versionCode Int
+  filename    String
+  storedName  String
+  sizeBytes   Int
+  notes       String   @default("")
+  isLatest    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  @@unique([versionCode])
+}

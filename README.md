@@ -1,0 +1,76 @@
+# Signcast — Digital Signage (Yodeck-style MVP)
+
+Self-hosted digital signage for Ubuntu: modern dashboard, realtime push, and Android 12+ player APK.
+
+## Components
+
+- `apps/web` — Next.js dashboard + REST API + WebSocket hub
+- `apps/android` — Kotlin / Compose kiosk player (minSdk 31)
+- `docker-compose.yml` — Postgres + web (+ optional Caddy)
+- `scripts/setup-ubuntu.sh` — one-shot Ubuntu host setup
+
+## Ubuntu quick start
+
+```bash
+cd /path/to/signage
+sudo bash scripts/setup-ubuntu.sh
+```
+
+Then open `PUBLIC_BASE_URL` from `.env` (defaults to your LAN IP on port **80**).
+
+Default login:
+
+- Email: `rami@g-tech.tech`
+- Password: set via `ADMIN_PASSWORD` in `.env` (editable later in **Users**)
+
+Change these in `.env` before production use.
+
+### Optional HTTPS / port 80
+
+```bash
+docker compose --profile proxy up -d
+```
+
+## Workflow
+
+1. Dashboard → **Screens** → Add screen → note pairing code  
+2. Install APK on Android 12+ device → enter server URL (`http://YOUR_LAN_IP:3000`) + code  
+3. Upload media → create playlist → assign to screen → **Push now**
+
+## Android APK
+
+Open `apps/android` in Android Studio, or:
+
+```bash
+cd apps/android
+./gradlew assembleDebug
+```
+
+APK output: `apps/android/app/build/outputs/apk/debug/app-debug.apk`
+
+On the player, set **IP address** and **Port** for your Ubuntu host (not `localhost`). Example: `192.168.1.71` and `80`. Emulators can use `10.0.2.2` / `80` to reach the host machine. Tap status text during playback to reopen settings and change IP/port anytime.
+
+## Local web development (without Docker)
+
+Needs PostgreSQL and:
+
+```bash
+cd apps/web
+cp ../../.env.example .env.local
+# set DATABASE_URL=postgresql://signage:signage_secret@localhost:5432/signage
+npm install
+npx prisma db push
+npx tsx prisma/seed.ts
+npm run dev
+```
+
+## API overview
+
+| Area | Endpoints |
+|------|-----------|
+| Auth | `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me` |
+| Screens | `GET/POST /api/screens`, `PATCH/DELETE /api/screens/:id`, `POST /api/screens/:id/assign` |
+| Media | `GET/POST /api/media`, `DELETE /api/media/:id` |
+| Playlists | `GET/POST /api/playlists`, `GET/PUT/DELETE /api/playlists/:id` |
+| Device | `POST /api/device/pair`, `GET /api/device/playlist`, `GET /api/device/media/:id` |
+| Realtime | `WS /ws` (`dashboard_hello`, `screen_hello`, `heartbeat`, `playlist`) |

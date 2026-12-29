@@ -1,0 +1,12 @@
+**/node_modules
+**/.next
+**/dist
+**/media
+**/.gradle
+**/build
+apps/android
+scripts/ssh-tools
+.git
+*.log
+.env
+.env.local

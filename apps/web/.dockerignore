@@ -1,0 +1,8 @@
+node_modules
+.next
+dist
+media
+*.log
+.env
+.env.local
+.git

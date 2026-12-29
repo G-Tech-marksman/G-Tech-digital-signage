@@ -1,0 +1,59 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: signage
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-signage_secret}
+      POSTGRES_DB: signage
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U signage -d signage"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://signage:${POSTGRES_PASSWORD:-signage_secret}@db:5432/signage
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production-use-long-secret}
+      MEDIA_ROOT: /var/signage/media
+      APK_ROOT: /var/signage/apks
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-rami@g-tech.tech}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Aboora1993@2020}
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+    volumes:
+      - ${MEDIA_HOST_PATH:-/var/signage/media}:/var/signage/media
+      - ${APK_HOST_PATH:-/var/signage/apks}:/var/signage/apks
+    ports:
+      - "80:3000"
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - web
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    profiles:
+      - proxy
+
+volumes:
+  postgres_data:
+  caddy_data:
+  caddy_config:

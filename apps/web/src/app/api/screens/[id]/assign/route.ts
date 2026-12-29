@@ -1,0 +1,37 @@
+import { prisma } from "@/lib/prisma";
+import { requireAdmin, json, error } from "@/lib/api";
+import { pushPlaylistToScreen } from "@/server/ws-hub";
+
+type Params = { params: Promise<{ id: string }> };
+
+export async function POST(req: Request, { params }: Params) {
+  const { response } = await requireAdmin();
+  if (response) return response;
+  const { id } = await params;
+  const body = await req.json().catch(() => null);
+  const playlistId = body?.playlistId ? String(body.playlistId) : null;
+  const push = body?.push !== false;
+
+  const playlist = playlistId
+    ? await prisma.playlist.findUnique({ where: { id: playlistId } })
+    : null;
+  if (playlistId && !playlist) return error("Playlist not found", 404);
+
+  const screen = await prisma.screen.findUnique({ where: { id } });
+  if (!screen) return error("Screen not found", 404);
+
+  const updated = await prisma.screen.update({
+    where: { id },
+    data: {
+      currentPlaylistId: playlistId,
+      playlistRevision: { increment: 1 },
+    },
+    include: { currentPlaylist: { select: { id: true, name: true } } },
+  });
+
+  if (push) {
+    await pushPlaylistToScreen(id);
+  }
+
+  return json(updated);
+}
