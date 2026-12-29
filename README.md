@@ -34,8 +34,27 @@ docker compose --profile proxy up -d
 ## Workflow
 
 1. Dashboard → **Screens** → Add screen → note pairing code  
-2. Install APK on Android 12+ device → enter server URL (`http://YOUR_LAN_IP:3000`) + code  
-3. Upload media → create playlist → assign to screen → **Push now**
+2. Dashboard → **Downloads** → upload/build the Signcast Player APK (or download latest)  
+3. Install APK on Android 12+ phone/TV → IP + port `80` + pairing code  
+4. Upload media → create playlist → assign to screen → **Push now**  
+5. When you publish a newer APK in **Downloads**, players can detect and download the update
+
+## Deploy updates from GitHub
+
+On the Ubuntu server:
+
+```bash
+export SIGNAGE_GIT_URL=https://github.com/<owner>/<repo>.git
+export SIGNAGE_GIT_BRANCH=feature/apk-downloads
+sudo bash /opt/signage/scripts/deploy-from-github.sh
+```
+
+Or after the repo is cloned once:
+
+```bash
+cd /opt/signage
+sudo SIGNAGE_GIT_BRANCH=feature/apk-downloads bash scripts/deploy-from-github.sh
+```
 
 ## Android APK
 
