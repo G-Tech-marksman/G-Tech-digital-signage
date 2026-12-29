@@ -19,6 +19,7 @@ export type Screen = {
   lastSeenAt: string | null;
   currentPlaylistId: string | null;
   playlistRevision: number;
+  orientation?: "horizontal" | "vertical";
   currentPlaylist?: { id: string; name: string } | null;
   site?: { id: string; name: string } | null;
 };

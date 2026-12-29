@@ -34,6 +34,8 @@ services:
       SIGNAGE_GIT_BRANCH: ${SIGNAGE_GIT_BRANCH:-feature/apk-downloads}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
+      # LAN IP players use for media downloads (defaults to PUBLIC_BASE_URL when unset)
+      MEDIA_BASE_URL: ${MEDIA_BASE_URL:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-rami@g-tech.tech}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Aboora1993@2020}
       PORT: "3000"

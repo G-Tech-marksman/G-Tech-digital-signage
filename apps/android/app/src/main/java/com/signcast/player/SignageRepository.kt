@@ -59,6 +59,19 @@ class SignageRepository {
                 )
             }
         }
+
+    suspend fun fetchPlaylist(serverUrl: String, deviceToken: String): JSONObject? =
+        withContext(Dispatchers.IO) {
+            val req = Request.Builder()
+                .url("${serverUrl.trimEnd('/')}/api/device/playlist?token=${java.net.URLEncoder.encode(deviceToken, "UTF-8")}")
+                .get()
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext null
+                val text = resp.body?.string().orEmpty()
+                runCatching { JSONObject(text) }.getOrNull()
+            }
+        }
 }
 
 data class PairResult(

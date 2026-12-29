@@ -1,6 +1,7 @@
 package com.signcast.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +13,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
@@ -30,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +47,8 @@ private val Bg = Color(0xFF07111F)
 private val Accent = Color(0xFF2D9CDB)
 private val Muted = Color(0xFF8AA6BF)
 
+private enum class SettingsTab { Connection, Update }
+
 @Composable
 fun PairingScreen(
     state: UiState,
@@ -53,6 +60,7 @@ fun PairingScreen(
     onCheckUpdate: (() -> Unit)? = null,
     onInstallUpdate: (() -> Unit)? = null,
 ) {
+    var tab by remember { mutableStateOf(SettingsTab.Connection) }
     var code by remember { mutableStateOf("") }
     var host by remember(state.serverHost) { mutableStateOf(state.serverHost) }
     var port by remember(state.serverPort) { mutableStateOf(state.serverPort) }
@@ -74,246 +82,408 @@ fun PairingScreen(
             .background(
                 Brush.verticalGradient(listOf(Color(0xFF0C1A2E), Bg, Color(0xFF091525)))
             )
-            .padding(32.dp),
-        verticalArrangement = Arrangement.Center,
+            .padding(horizontal = 24.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = "Altera Corp",
             color = Color.White,
-            fontSize = 36.sp,
+            fontSize = 32.sp,
             fontWeight = FontWeight.Bold,
         )
         Text(
             text = "Digital Signage",
             color = Accent,
-            fontSize = 22.sp,
+            fontSize = 20.sp,
             fontWeight = FontWeight.SemiBold,
         )
         Text(
             text = if (state.deviceToken == null) "Enter pairing code from the dashboard" else state.status,
             color = Muted,
-            fontSize = 16.sp,
-            modifier = Modifier.padding(top = 8.dp, bottom = 28.dp),
+            fontSize = 15.sp,
+            modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
         )
+
+        Row(
+            modifier = Modifier
+                .widthIn(max = 520.dp)
+                .fillMaxWidth()
+                .background(Color(0x331A2838), RoundedCornerShape(12.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            TabChip(
+                label = "Connection",
+                selected = tab == SettingsTab.Connection,
+                modifier = Modifier.weight(1f),
+                onClick = { tab = SettingsTab.Connection },
+            )
+            TabChip(
+                label = "Update",
+                selected = tab == SettingsTab.Update,
+                modifier = Modifier.weight(1f),
+                onClick = { tab = SettingsTab.Update },
+            )
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         Column(
             modifier = Modifier
                 .widthIn(max = 520.dp)
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .background(Color(0xF21A2822), RoundedCornerShape(18.dp))
-                .padding(22.dp),
+                .padding(22.dp)
+                .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("Server connection", color = Color.White, fontWeight = FontWeight.SemiBold)
-
-            OutlinedTextField(
-                value = host,
-                onValueChange = {
-                    host = it.filter { ch -> ch.isLetterOrDigit() || ch == '.' || ch == '-' || ch == '_' }
-                    publishEndpoint(nextHost = host)
-                },
-                label = { Text("IP address / hostname") },
-                placeholder = { Text("192.168.1.10") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                modifier = Modifier.fillMaxWidth(),
-                colors = fieldColors(),
-            )
-
-            OutlinedTextField(
-                value = port,
-                onValueChange = {
-                    port = it.filter { ch -> ch.isDigit() }.take(5)
-                    publishEndpoint(nextPort = port)
-                },
-                label = { Text("Port") },
-                placeholder = { Text("3000") },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth(),
-                colors = fieldColors(),
-            )
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Use HTTPS", color = Muted)
-                Switch(
-                    checked = useHttps,
-                    onCheckedChange = {
+            when (tab) {
+                SettingsTab.Connection -> ConnectionTab(
+                    state = state,
+                    code = code,
+                    host = host,
+                    port = port,
+                    useHttps = useHttps,
+                    onCodeChange = { code = it },
+                    onHostChange = {
+                        host = it
+                        publishEndpoint(nextHost = it)
+                    },
+                    onPortChange = {
+                        port = it
+                        publishEndpoint(nextPort = it)
+                    },
+                    onHttpsChange = {
                         useHttps = it
                         publishEndpoint(nextHttps = it)
                     },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF061018),
-                        checkedTrackColor = Accent,
-                    ),
+                    onPublish = { publishEndpoint() },
+                    onPair = { onPair(code) },
+                    onUnpair = onUnpair,
+                    onStopPlaying = onStopPlaying,
+                    onCheckServer = onCheckServer,
                 )
-            }
-
-            if (host.isNotBlank()) {
-                Text(
-                    text = ServerEndpoint(host, port, useHttps).toUrl(),
-                    color = Muted,
-                    fontSize = 13.sp,
-                )
-            }
-
-            ConnectionStatusRow(
-                checking = state.serverChecking,
-                reachable = state.serverReachable,
-                pairedConnected = state.deviceToken != null && state.connected,
-                hasHost = host.isNotBlank(),
-            )
-            Button(
-                onClick = {
-                    publishEndpoint()
-                    onCheckServer?.invoke()
-                },
-                enabled = host.isNotBlank() && !state.serverChecking,
-                modifier = Modifier.fillMaxWidth().height(44.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF1B3350),
-                    contentColor = Color.White,
-                ),
-            ) {
-                Text(
-                    text = if (state.serverChecking) "Checking server…" else "Check connection",
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            if (state.deviceToken == null) {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it.uppercase().take(8) },
-                    label = { Text("Pairing code") },
-                    enabled = state.serverReachable,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = fieldColors(),
-                )
-                if (!state.serverReachable) {
-                    Text(
-                        text = "Connect to the server first, then enter the pairing code",
-                        color = Color(0xFFFFB4B4),
-                        fontSize = 13.sp,
-                    )
-                }
-                Button(
-                    onClick = {
+                SettingsTab.Update -> UpdateTab(
+                    state = state,
+                    hostBlank = host.isBlank(),
+                    onCheckUpdate = {
                         publishEndpoint()
-                        onPair(code)
+                        onCheckUpdate?.invoke()
                     },
-                    enabled = state.serverReachable &&
-                        code.length >= 4 &&
-                        host.isNotBlank() &&
-                        port.isNotBlank() &&
-                        !state.pairing,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
-                ) {
-                    Text(if (state.pairing) "Pairing…" else "Pair device", fontWeight = FontWeight.Bold)
-                }
-            } else {
-                Text("Screen: ${state.screenName ?: "Player"}", color = Color.White)
-                Text(
-                    text = when {
-                        state.stopped -> "Playback stopped"
-                        state.readyItems.isNotEmpty() -> "Playing · ${state.status}"
-                        else -> "Waiting for content push…"
-                    },
-                    color = Muted,
+                    onInstallUpdate = onInstallUpdate,
                 )
-                Spacer(Modifier.height(4.dp))
-                if (!state.stopped && (state.readyItems.isNotEmpty() || state.playlist != null)) {
-                    Button(
-                        onClick = { onStopPlaying?.invoke() },
-                        modifier = Modifier.fillMaxWidth().height(48.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF5C2B2B),
-                            contentColor = Color.White,
-                        ),
-                    ) {
-                        Text("Stop playing", fontWeight = FontWeight.Bold)
-                    }
-                }
-                Button(
-                    onClick = { publishEndpoint() },
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
-                ) {
-                    Text("Save & reconnect", fontWeight = FontWeight.Bold)
-                }
-                TextButton(onClick = onUnpair) {
-                    Text("Unpair", color = Color(0xFFFFB4B4))
-                }
-            }
-
-            Text("App updates", color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(
-                text = "Installed v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
-                color = Muted,
-                fontSize = 13.sp,
-            )
-            Button(
-                onClick = { onCheckUpdate?.invoke() },
-                enabled = !state.updateBusy && host.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF1B3350),
-                    contentColor = Color.White,
-                ),
-            ) {
-                Text(
-                    text = if (state.updateChecking) "Checking…" else "Check for update",
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-            state.availableUpdate?.let { update ->
-                Text(
-                    text = "Update available: v${update.versionName}",
-                    color = Accent,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                if (update.notes.isNotBlank()) {
-                    Text(update.notes, color = Muted, fontSize = 13.sp)
-                }
-            }
-            state.updateMessage?.let { msg ->
-                Text(msg, color = Muted, fontSize = 13.sp)
-            }
-            state.updateProgress?.let { progress ->
-                Text(
-                    text = "${(progress * 100).toInt()}%",
-                    color = Accent,
-                    fontSize = 13.sp,
-                )
-            }
-            if (state.availableUpdate != null) {
-                Button(
-                    onClick = { onInstallUpdate?.invoke() },
-                    enabled = !state.updateBusy,
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
-                ) {
-                    Text(
-                        text = when {
-                            state.updateBusy -> "Downloading & installing…"
-                            else -> "Download & install"
-                        },
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
             }
 
             state.error?.let {
                 Text(it, color = Color(0xFFFFB4B4))
             }
+        }
+    }
+}
+
+@Composable
+private fun TabChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) Accent else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            color = if (selected) Color(0xFF061018) else Muted,
+            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+        )
+    }
+}
+
+@Composable
+private fun ConnectionTab(
+    state: UiState,
+    code: String,
+    host: String,
+    port: String,
+    useHttps: Boolean,
+    onCodeChange: (String) -> Unit,
+    onHostChange: (String) -> Unit,
+    onPortChange: (String) -> Unit,
+    onHttpsChange: (Boolean) -> Unit,
+    onPublish: () -> Unit,
+    onPair: () -> Unit,
+    onUnpair: () -> Unit,
+    onStopPlaying: (() -> Unit)?,
+    onCheckServer: (() -> Unit)?,
+) {
+    Text("Server connection", color = Color.White, fontWeight = FontWeight.SemiBold)
+
+    OutlinedTextField(
+        value = host,
+        onValueChange = {
+            onHostChange(it.filter { ch -> ch.isLetterOrDigit() || ch == '.' || ch == '-' || ch == '_' })
+        },
+        label = { Text("IP address / hostname") },
+        placeholder = { Text("192.168.1.10") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        modifier = Modifier.fillMaxWidth(),
+        colors = fieldColors(),
+    )
+
+    OutlinedTextField(
+        value = port,
+        onValueChange = {
+            onPortChange(it.filter { ch -> ch.isDigit() }.take(5))
+        },
+        label = { Text("Port") },
+        placeholder = { Text("3000") },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier.fillMaxWidth(),
+        colors = fieldColors(),
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Text("Use HTTPS", color = Muted)
+        Switch(
+            checked = useHttps,
+            onCheckedChange = onHttpsChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color(0xFF061018),
+                checkedTrackColor = Accent,
+            ),
+        )
+    }
+
+    if (host.isNotBlank()) {
+        Text(
+            text = ServerEndpoint(host, port, useHttps).toUrl(),
+            color = Muted,
+            fontSize = 13.sp,
+        )
+    }
+
+    ConnectionStatusRow(
+        checking = state.serverChecking,
+        reachable = state.serverReachable,
+        pairedConnected = state.deviceToken != null && state.connected,
+        hasHost = host.isNotBlank(),
+    )
+    Button(
+        onClick = {
+            onPublish()
+            onCheckServer?.invoke()
+        },
+        enabled = host.isNotBlank() && !state.serverChecking,
+        modifier = Modifier.fillMaxWidth().height(44.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(0xFF1B3350),
+            contentColor = Color.White,
+        ),
+    ) {
+        Text(
+            text = if (state.serverChecking) "Checking server…" else "Check connection",
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    if (state.deviceToken == null) {
+        OutlinedTextField(
+            value = code,
+            onValueChange = { onCodeChange(it.uppercase().take(8)) },
+            label = { Text("Pairing code") },
+            enabled = state.serverReachable,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+            modifier = Modifier.fillMaxWidth(),
+            colors = fieldColors(),
+        )
+        if (!state.serverReachable) {
+            Text(
+                text = "Connect to the server first, then enter the pairing code",
+                color = Color(0xFFFFB4B4),
+                fontSize = 13.sp,
+            )
+        }
+        Button(
+            onClick = {
+                onPublish()
+                onPair()
+            },
+            enabled = state.serverReachable &&
+                code.length >= 4 &&
+                host.isNotBlank() &&
+                port.isNotBlank() &&
+                !state.pairing,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
+        ) {
+            Text(if (state.pairing) "Pairing…" else "Pair device", fontWeight = FontWeight.Bold)
+        }
+    } else {
+        Text("Screen: ${state.screenName ?: "Player"}", color = Color.White)
+        Text(
+            text = when {
+                state.stopped -> "Playback stopped"
+                state.readyItems.isNotEmpty() -> "Playing · ${state.status}"
+                else -> "Waiting for content push…"
+            },
+            color = Muted,
+        )
+        Spacer(Modifier.height(4.dp))
+        if (!state.stopped && (state.readyItems.isNotEmpty() || state.playlist != null)) {
+            Button(
+                onClick = { onStopPlaying?.invoke() },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF5C2B2B),
+                    contentColor = Color.White,
+                ),
+            ) {
+                Text("Stop playing", fontWeight = FontWeight.Bold)
+            }
+        }
+        Button(
+            onClick = onPublish,
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
+        ) {
+            Text("Save & reconnect", fontWeight = FontWeight.Bold)
+        }
+        TextButton(onClick = onUnpair) {
+            Text("Unpair", color = Color(0xFFFFB4B4))
+        }
+    }
+}
+
+@Composable
+private fun UpdateTab(
+    state: UiState,
+    hostBlank: Boolean,
+    onCheckUpdate: () -> Unit,
+    onInstallUpdate: (() -> Unit)?,
+) {
+    Text("App update", color = Color.White, fontWeight = FontWeight.SemiBold)
+    Text(
+        text = "Installed v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
+        color = Muted,
+        fontSize = 13.sp,
+    )
+
+    Button(
+        onClick = onCheckUpdate,
+        enabled = !state.updateBusy && !state.updateChecking && !hostBlank,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color(0xFF1B3350),
+            contentColor = Color.White,
+        ),
+    ) {
+        Text(
+            text = if (state.updateChecking) "Checking…" else "Check for update",
+            fontWeight = FontWeight.Bold,
+        )
+    }
+
+    if (hostBlank) {
+        Text(
+            text = "Set server IP/port in the Connection tab first",
+            color = Color(0xFFFFB4B4),
+            fontSize = 13.sp,
+        )
+    }
+
+    state.updateMessage?.let { msg ->
+        Text(msg, color = Muted, fontSize = 13.sp)
+    }
+
+    state.availableUpdate?.let { update ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0x331B3350), RoundedCornerShape(12.dp))
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text = "Update confirmed",
+                color = Color(0xFF3ECF8E),
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                text = "v${update.versionName} (code ${update.versionCode})",
+                color = Accent,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (update.notes.isNotBlank()) {
+                Text(update.notes, color = Muted, fontSize = 13.sp)
+            }
+            Text(
+                text = "Download and install this update in-app.",
+                color = Muted,
+                fontSize = 13.sp,
+            )
+        }
+
+        if (state.updateBusy || state.updateProgress != null) {
+            val progress = state.updateProgress
+            Text(
+                text = when {
+                    progress == null -> "Downloading…"
+                    progress >= 1f -> "Opening installer…"
+                    else -> "Downloading… ${(progress * 100).toInt()}%"
+                },
+                color = Accent,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            if (progress != null && progress in 0f..1f) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = Accent,
+                    trackColor = Color(0x331A2822),
+                )
+            } else {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(10.dp)
+                        .clip(RoundedCornerShape(999.dp)),
+                    color = Accent,
+                    trackColor = Color(0x331A2822),
+                )
+            }
+        }
+
+        Button(
+            onClick = { onInstallUpdate?.invoke() },
+            enabled = !state.updateBusy,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
+        ) {
+            Text(
+                text = when {
+                    state.updateBusy -> "Downloading & installing…"
+                    else -> "Download & install"
+                },
+                fontWeight = FontWeight.Bold,
+            )
         }
     }
 }

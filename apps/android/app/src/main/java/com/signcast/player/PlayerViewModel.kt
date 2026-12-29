@@ -24,6 +24,7 @@ data class UiState(
     val error: String? = null,
     val playlist: PlaylistPayload? = null,
     val readyItems: List<PlaylistItem> = emptyList(),
+    val orientation: String = "horizontal",
     val stopped: Boolean = false,
     val connected: Boolean = false,
     val serverReachable: Boolean = false,
@@ -47,6 +48,8 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private var connection: PlayerConnection? = null
     private var connectedKey: String? = null
     private var reachabilityJob: Job? = null
+    private var playlistPollJob: Job? = null
+    private var applyingRevision: Int = -1
 
     init {
         viewModelScope.launch {
@@ -200,53 +203,115 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun maybeLoadCachedPlaylist() {
         val json = prefs.lastPlaylistJson.first() ?: return
         runCatching {
-            val payload = parsePlaylist(JSONObject(json))
+            val payload = parsePlaylist(JSONObject(json), _state.value.serverUrl)
             val ready = cache.ensureAll(payload.items)
-            _state.value = _state.value.copy(playlist = payload, readyItems = ready)
+            applyingRevision = payload.revision
+            _state.value = _state.value.copy(
+                playlist = payload,
+                readyItems = ready,
+                orientation = payload.orientation,
+                status = if (ready.isEmpty()) "Waiting for content" else "Playing",
+            )
+        }
+    }
+
+    private fun applyPlaylistJson(json: JSONObject) {
+        viewModelScope.launch {
+            val revision = json.optInt("revision", -1)
+            val incomingOrientation = parsePlaylist(json, _state.value.serverUrl).orientation
+            if (
+                revision >= 0 &&
+                revision == applyingRevision &&
+                _state.value.readyItems.isNotEmpty() &&
+                incomingOrientation == _state.value.orientation
+            ) {
+                return@launch
+            }
+            applyingRevision = revision
+            prefs.saveLastPlaylist(json.toString())
+            val payload = parsePlaylist(json, _state.value.serverUrl)
+            if (payload.items.isEmpty()) {
+                _state.value = _state.value.copy(
+                    playlist = payload,
+                    readyItems = emptyList(),
+                    orientation = payload.orientation,
+                    stopped = false,
+                    status = "Waiting for content",
+                    error = null,
+                )
+                return@launch
+            }
+            _state.value = _state.value.copy(
+                status = "Downloading media…",
+                playlist = payload,
+                orientation = payload.orientation,
+                stopped = false,
+            )
+            val ready = runCatching { cache.ensureAll(payload.items) }
+                .onFailure {
+                    _state.value = _state.value.copy(
+                        status = "Download error",
+                        error = it.message,
+                    )
+                }
+                .getOrNull() ?: return@launch
+            _state.value = _state.value.copy(
+                readyItems = ready,
+                orientation = payload.orientation,
+                stopped = false,
+                status = if (ready.isEmpty()) "Waiting for content" else "Playing",
+                error = null,
+            )
+        }
+    }
+
+    private fun startPlaylistPolling(serverUrl: String, token: String) {
+        playlistPollJob?.cancel()
+        playlistPollJob = viewModelScope.launch {
+            // Catch missed WebSocket pushes (and empty → filled playlists).
+            while (true) {
+                delay(8_000)
+                if (_state.value.stopped) continue
+                val json = runCatching { repo.fetchPlaylist(serverUrl, token) }.getOrNull() ?: continue
+                val revision = json.optInt("revision", -1)
+                val itemCount = json.optJSONArray("items")?.length() ?: 0
+                val current = _state.value.playlist
+                val orientationRaw = json.optString("orientation", "horizontal").lowercase()
+                val orientation = if (orientationRaw == "vertical" || orientationRaw == "portrait") {
+                    "vertical"
+                } else {
+                    "horizontal"
+                }
+                val needsApply =
+                    revision != applyingRevision ||
+                        (itemCount > 0 && _state.value.readyItems.isEmpty()) ||
+                        (current != null && itemCount != current.items.size) ||
+                        orientation != _state.value.orientation
+                if (needsApply) applyPlaylistJson(json)
+            }
         }
     }
 
     private fun restartConnection(serverUrl: String, token: String) {
         connection?.stop()
+        playlistPollJob?.cancel()
         connection = PlayerConnection(
             scope = viewModelScope,
             onStatus = { status ->
                 _state.value = _state.value.copy(status = status)
             },
-            onPlaylist = { json ->
-                viewModelScope.launch {
-                    prefs.saveLastPlaylist(json.toString())
-                    val payload = parsePlaylist(json)
-                    _state.value = _state.value.copy(
-                        status = "Downloading media…",
-                        playlist = payload,
-                        stopped = false,
-                    )
-                    val ready = runCatching { cache.ensureAll(payload.items) }
-                        .onFailure {
-                            _state.value = _state.value.copy(
-                                status = "Download error",
-                                error = it.message,
-                            )
-                        }
-                        .getOrNull() ?: return@launch
-                    _state.value = _state.value.copy(
-                        readyItems = ready,
-                        stopped = false,
-                        status = if (ready.isEmpty()) "Waiting for content" else "Playing",
-                        error = null,
-                    )
-                }
-            },
+            onPlaylist = { json -> applyPlaylistJson(json) },
             onStop = { stopPlayback() },
             onConnectedChanged = { connected ->
                 _state.value = _state.value.copy(connected = connected)
             },
         ).also { it.start(serverUrl, token) }
+        startPlaylistPolling(serverUrl, token)
     }
 
     fun stopPlayback() {
         viewModelScope.launch {
+            applyingRevision = -1
             prefs.clearLastPlaylist()
             _state.value = _state.value.copy(
                 playlist = null,
@@ -295,6 +360,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
             connection?.stop()
             connection = null
             connectedKey = null
+            playlistPollJob?.cancel()
+            playlistPollJob = null
+            applyingRevision = -1
             prefs.clearPairing()
             prefs.clearLastPlaylist()
             _state.value = _state.value.copy(
@@ -311,6 +379,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     override fun onCleared() {
+        playlistPollJob?.cancel()
         connection?.stop()
         super.onCleared()
     }

@@ -25,6 +25,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import java.io.File
 
 @Composable
@@ -36,11 +37,16 @@ fun PlaybackScreen(items: List<PlaylistItem>) {
 
     var index by remember(items) { mutableIntStateOf(0) }
     val current = items[index % items.size]
+    val singleItem = items.size == 1
 
-    LaunchedEffect(items, index) {
-        if (current.type == "image") {
+    // Images: keep advancing forever (same slide when playlist has one item).
+    LaunchedEffect(items, index, current.id) {
+        if (current.type != "image") return@LaunchedEffect
+        while (isActive) {
             delay(current.durationMs.coerceAtLeast(1000L))
+            if (singleItem) continue
             index = (index + 1) % items.size
+            break
         }
     }
 
@@ -57,6 +63,8 @@ fun PlaybackScreen(items: List<PlaylistItem>) {
             else -> {
                 VideoSlide(
                     path = current.localPath ?: current.url,
+                    // One video alone → native loop. Multiple items → advance on end (wraps to start).
+                    loop = singleItem,
                     onEnded = { index = (index + 1) % items.size },
                 )
             }
@@ -65,25 +73,42 @@ fun PlaybackScreen(items: List<PlaylistItem>) {
 }
 
 @Composable
-private fun VideoSlide(path: String, onEnded: () -> Unit) {
+private fun VideoSlide(
+    path: String,
+    loop: Boolean,
+    onEnded: () -> Unit,
+) {
     val context = LocalContext.current
-    val player = remember(path) {
+    val player = remember(path, loop) {
         ExoPlayer.Builder(context).build().apply {
             val uri = if (path.startsWith("http")) Uri.parse(path) else Uri.fromFile(File(path))
             setMediaItem(MediaItem.fromUri(uri))
+            repeatMode = if (loop) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
             prepare()
             playWhenReady = true
-            repeatMode = Player.REPEAT_MODE_OFF
         }
     }
 
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_ENDED) onEnded()
+                if (playbackState == Player.STATE_ENDED && !loop) {
+                    onEnded()
+                }
             }
         }
         player.addListener(listener)
+        // If we remounted onto an already-ended player, kick it again.
+        if (player.playbackState == Player.STATE_ENDED) {
+            if (loop) {
+                player.seekTo(0)
+                player.play()
+            } else {
+                onEnded()
+            }
+        } else {
+            player.playWhenReady = true
+        }
         onDispose {
             player.removeListener(listener)
             player.release()

@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, json, error } from "@/lib/api";
+import { normalizeOrientation } from "@/lib/orientation";
 import { pushPlaylistToScreen } from "@/server/ws-hub";
 
 type Params = { params: Promise<{ id: string }> };
@@ -66,10 +67,15 @@ export async function PUT(req: Request, { params }: Params) {
 
   const bump = body?.push === true;
   if (bump) {
+    const orientation =
+      body?.orientation != null ? normalizeOrientation(body.orientation) : null;
     for (const screen of playlist.screens) {
       await prisma.screen.update({
         where: { id: screen.id },
-        data: { playlistRevision: { increment: 1 } },
+        data: {
+          playlistRevision: { increment: 1 },
+          ...(orientation ? { orientation } : {}),
+        },
       });
       await pushPlaylistToScreen(screen.id);
     }

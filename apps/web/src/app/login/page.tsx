@@ -1,14 +1,34 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useBranding } from "@/lib/useBranding";
+
+const EMAIL_KEY = "altera.signage.savedEmail";
+const PASSWORD_KEY = "altera.signage.savedPassword";
+const REMEMBER_KEY = "altera.signage.rememberLogin";
 
 export default function LoginPage() {
   const { branding } = useBranding();
-  const [email, setEmail] = useState("rami@g-tech.tech");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      const savedRemember = localStorage.getItem(REMEMBER_KEY) === "1";
+      setRemember(savedRemember);
+      if (savedRemember) {
+        setEmail(localStorage.getItem(EMAIL_KEY) || "");
+        setPassword(localStorage.getItem(PASSWORD_KEY) || "");
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setReady(true);
+  }, []);
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -22,6 +42,21 @@ export default function LoginPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Login failed");
+
+      try {
+        if (remember) {
+          localStorage.setItem(REMEMBER_KEY, "1");
+          localStorage.setItem(EMAIL_KEY, email.trim());
+          localStorage.setItem(PASSWORD_KEY, password);
+        } else {
+          localStorage.removeItem(REMEMBER_KEY);
+          localStorage.removeItem(EMAIL_KEY);
+          localStorage.removeItem(PASSWORD_KEY);
+        }
+      } catch {
+        // ignore storage errors
+      }
+
       window.location.assign("/dashboard");
       return;
     } catch (err) {
@@ -71,24 +106,50 @@ export default function LoginPage() {
 
         <form onSubmit={onSubmit} style={{ display: "grid", gap: "0.9rem" }}>
           <label style={{ display: "grid", gap: "0.35rem" }}>
-            <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>Email</span>
+            <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>Email / username</span>
             <input
+              id="login-email"
+              name="email"
               className="input"
               type="email"
+              autoComplete="username"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@company.com"
               required
             />
           </label>
           <label style={{ display: "grid", gap: "0.35rem" }}>
             <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>Password</span>
             <input
+              id="login-password"
+              name="password"
               className="input"
               type="password"
+              autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password"
               required
             />
+          </label>
+          <label
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: "0.55rem",
+              color: "var(--muted)",
+              fontSize: "0.9rem",
+              userSelect: "none",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              disabled={!ready}
+            />
+            Save username and password on this device
           </label>
           {error ? <div style={{ color: "#ffb4b4", fontSize: "0.9rem" }}>{error}</div> : null}
           <button className="btn btn-primary" type="submit" disabled={loading}>

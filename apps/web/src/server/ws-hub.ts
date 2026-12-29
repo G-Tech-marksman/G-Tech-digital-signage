@@ -1,7 +1,7 @@
 import type { Server as HttpServer } from "http";
 import { WebSocketServer, WebSocket } from "ws";
 import { prisma } from "../lib/prisma";
-import { publicBaseUrl } from "../lib/config";
+import { playerBaseUrl } from "../lib/config";
 
 type ClientKind = "screen" | "dashboard";
 
@@ -61,7 +61,7 @@ export async function buildPlaylistPayload(screenId: string) {
 
   if (!screen) return null;
 
-  const base = publicBaseUrl();
+  const base = playerBaseUrl();
   const items =
     screen.currentPlaylist?.items.map((item) => ({
       id: item.id,
@@ -70,8 +70,15 @@ export async function buildPlaylistPayload(screenId: string) {
       mime: item.media.mime,
       durationMs: item.durationMs,
       url: `${base}/api/device/media/${item.mediaId}?token=${encodeURIComponent(screen.deviceToken || "")}`,
+      path: `/api/device/media/${item.mediaId}?token=${encodeURIComponent(screen.deviceToken || "")}`,
       filename: item.media.filename,
     })) ?? [];
+
+  const orientation =
+    String((screen as { orientation?: string }).orientation || "horizontal").toLowerCase() ===
+    "vertical"
+      ? "vertical"
+      : "horizontal";
 
   return {
     type: "playlist" as const,
@@ -79,6 +86,7 @@ export async function buildPlaylistPayload(screenId: string) {
     revision: screen.playlistRevision,
     playlistId: screen.currentPlaylistId,
     playlistName: screen.currentPlaylist?.name ?? null,
+    orientation,
     items,
   };
 }
@@ -90,9 +98,13 @@ export async function pushPlaylistToScreen(screenId: string) {
   hub().stoppedScreens.delete(screenId);
 
   const sockets = hub().screensById.get(screenId);
+  const connected = sockets?.size ?? 0;
   if (sockets) {
     for (const ws of sockets) send(ws, payload);
   }
+  console.log(
+    `[ws] push playlist screen=${screenId} revision=${payload.revision} items=${payload.items.length} connected=${connected}`
+  );
 
   broadcastDashboards({
     type: "screen_update",

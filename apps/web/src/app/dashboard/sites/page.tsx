@@ -17,6 +17,7 @@ export default function SitesPage() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [pushPlaylistBySite, setPushPlaylistBySite] = useState<Record<string, string>>({});
+  const [orientationBySite, setOrientationBySite] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     const [sRes, pRes] = await Promise.all([fetch("/api/sites"), fetch("/api/playlists")]);
@@ -62,17 +63,18 @@ export default function SitesPage() {
       setMessage("Choose a playlist first");
       return;
     }
+    const orientation = orientationBySite[siteId] || "horizontal";
     const res = await fetch(`/api/sites/${siteId}/push`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playlistId }),
+      body: JSON.stringify({ playlistId, orientation }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       setMessage(data.error || "Push failed");
       return;
     }
-    setMessage(`Pushed to ${data.pushed} screen(s) at this site`);
+    setMessage(`Pushed ${orientation} to ${data.pushed} screen(s) at this site`);
     await load();
   }
 
@@ -162,6 +164,17 @@ export default function SitesPage() {
               </div>
 
               <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
+                <select
+                  className="input"
+                  style={{ width: "auto", minWidth: 160 }}
+                  value={orientationBySite[site.id] || "horizontal"}
+                  onChange={(e) =>
+                    setOrientationBySite((prev) => ({ ...prev, [site.id]: e.target.value }))
+                  }
+                >
+                  <option value="horizontal">Horizontal</option>
+                  <option value="vertical">Vertical</option>
+                </select>
                 <select
                   className="input"
                   style={{ width: "auto", minWidth: 220 }}

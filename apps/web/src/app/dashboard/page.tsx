@@ -15,13 +15,24 @@ export default function ScreensPage() {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [orientationByScreen, setOrientationByScreen] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     const [sRes, pRes] = await Promise.all([
       fetch("/api/screens"),
       fetch("/api/playlists"),
     ]);
-    if (sRes.ok) setScreens(await sRes.json());
+    if (sRes.ok) {
+      const list: Screen[] = await sRes.json();
+      setScreens(list);
+      setOrientationByScreen((prev) => {
+        const next = { ...prev };
+        for (const s of list) {
+          if (!next[s.id]) next[s.id] = s.orientation || "horizontal";
+        }
+        return next;
+      });
+    }
     if (pRes.ok) setPlaylists(await pRes.json());
   }, []);
 
@@ -69,17 +80,18 @@ export default function ScreensPage() {
   }
 
   async function assign(screenId: string, playlistId: string) {
+    const orientation = orientationByScreen[screenId] || "horizontal";
     const res = await fetch(`/api/screens/${screenId}/assign`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ playlistId: playlistId || null, push: true }),
+      body: JSON.stringify({ playlistId: playlistId || null, push: true, orientation }),
     });
     if (!res.ok) {
       const data = await res.json();
       setMessage(data.error || "Assign failed");
       return;
     }
-    setMessage("Playlist pushed to screen");
+    setMessage(`Playlist pushed (${orientation})`);
     await load();
   }
 
@@ -122,7 +134,7 @@ export default function ScreensPage() {
           Screens
         </h1>
         <p style={{ color: "var(--muted)", margin: "0.4rem 0 0" }}>
-          Pair Android players, assign playlists, and push live.
+          Pair Android players, choose horizontal or vertical, then push a playlist.
         </p>
       </div>
 
@@ -177,6 +189,7 @@ export default function ScreensPage() {
                     {screen.currentPlaylist
                       ? `Playlist: ${screen.currentPlaylist.name} · rev ${screen.playlistRevision}`
                       : "No playlist assigned"}
+                    {` · ${(orientationByScreen[screen.id] || screen.orientation || "horizontal") === "vertical" ? "vertical" : "horizontal"}`}
                     {screen.lastSeenAt
                       ? ` · last seen ${new Date(screen.lastSeenAt).toLocaleString()}`
                       : ""}
@@ -203,6 +216,17 @@ export default function ScreensPage() {
               ) : null}
 
               <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
+                <select
+                  className="input"
+                  style={{ width: "auto", minWidth: 160 }}
+                  value={orientationByScreen[screen.id] || screen.orientation || "horizontal"}
+                  onChange={(e) =>
+                    setOrientationByScreen((prev) => ({ ...prev, [screen.id]: e.target.value }))
+                  }
+                >
+                  <option value="horizontal">Horizontal</option>
+                  <option value="vertical">Vertical</option>
+                </select>
                 <select
                   className="input"
                   style={{ width: "auto", minWidth: 220 }}

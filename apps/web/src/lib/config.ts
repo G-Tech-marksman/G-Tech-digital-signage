@@ -16,6 +16,13 @@ export function publicBaseUrl() {
   return (process.env.PUBLIC_BASE_URL || "http://localhost").replace(/\/$/, "");
 }
 
+/** Base URL players should use for media downloads (LAN-friendly). Falls back to PUBLIC_BASE_URL. */
+export function playerBaseUrl() {
+  const raw = process.env.MEDIA_BASE_URL?.trim();
+  const base = raw || process.env.PUBLIC_BASE_URL || "http://localhost";
+  return base.replace(/\/$/, "");
+}
+
 export function jwtSecret() {
   return process.env.JWT_SECRET || "dev-secret-change-me";
 }

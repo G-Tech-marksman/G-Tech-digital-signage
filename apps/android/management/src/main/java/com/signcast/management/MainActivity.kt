@@ -15,7 +15,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,9 +51,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONObject
 
 private val Bg = Color(0xFF07111F)
 private val Accent = Color(0xFF2D9CDB)
@@ -68,21 +69,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             val state by vm.state.collectAsState()
-            Box(Modifier.fillMaxSize().background(Bg)) {
-                if (state.browsing) {
-                    DashboardBrowser(
-                        url = state.browseUrl,
-                        onClose = vm::closeBrowser,
-                    )
-                } else {
-                    ConnectionScreen(
-                        state = state,
-                        onSave = vm::updateEndpoint,
-                        onOpenDashboard = vm::openDashboard,
-                        onOpenLogin = vm::openLogin,
-                        onOpenAbout = vm::openAbout,
-                    )
-                }
+            if (state.browsing) {
+                DashboardBrowser(
+                    url = state.browseUrl,
+                    email = state.email,
+                    password = state.password,
+                    onClose = vm::closeBrowser,
+                )
+            } else {
+                ConnectionScreen(
+                    state = state,
+                    onSaveEndpoint = vm::updateEndpoint,
+                    onSaveCredentials = vm::updateCredentials,
+                    onOpenDashboard = vm::openDashboard,
+                    onOpenLogin = vm::openLogin,
+                    onOpenAbout = vm::openAbout,
+                )
             }
         }
     }
@@ -91,7 +93,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun ConnectionScreen(
     state: MgmtUiState,
-    onSave: (String, String, Boolean) -> Unit,
+    onSaveEndpoint: (String, String, Boolean) -> Unit,
+    onSaveCredentials: (String, String, Boolean) -> Unit,
     onOpenDashboard: () -> Unit,
     onOpenLogin: () -> Unit,
     onOpenAbout: () -> Unit,
@@ -99,8 +102,12 @@ private fun ConnectionScreen(
     var host by remember(state.host) { mutableStateOf(state.host) }
     var port by remember(state.port) { mutableStateOf(state.port) }
     var useHttps by remember(state.useHttps) { mutableStateOf(state.useHttps) }
+    var email by remember(state.email) { mutableStateOf(state.email) }
+    var password by remember(state.password) { mutableStateOf(state.password) }
+    var rememberLogin by remember(state.rememberLogin) { mutableStateOf(state.rememberLogin) }
 
-    fun publish() = onSave(host, port, useHttps)
+    fun publishEndpoint() = onSaveEndpoint(host, port, useHttps)
+    fun publishCredentials() = onSaveCredentials(email, password, rememberLogin)
 
     Column(
         modifier = Modifier
@@ -123,7 +130,7 @@ private fun ConnectionScreen(
         Text("Altera Corp", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Text("Signage Manager", color = Accent, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
         Text(
-            text = "Set server address and open the dashboard",
+            text = "Set server + login, then open the dashboard",
             color = Muted,
             fontSize = 14.sp,
             modifier = Modifier.padding(top = 8.dp, bottom = 24.dp),
@@ -143,7 +150,7 @@ private fun ConnectionScreen(
                 value = host,
                 onValueChange = {
                     host = it.filter { ch -> ch.isLetterOrDigit() || ch == '.' || ch == '-' || ch == '_' }
-                    publish()
+                    publishEndpoint()
                 },
                 label = { Text("IP address / hostname") },
                 placeholder = { Text("192.168.1.71") },
@@ -157,7 +164,7 @@ private fun ConnectionScreen(
                 value = port,
                 onValueChange = {
                     port = it.filter { ch -> ch.isDigit() }.take(5)
-                    publish()
+                    publishEndpoint()
                 },
                 label = { Text("Port") },
                 placeholder = { Text("80") },
@@ -177,7 +184,56 @@ private fun ConnectionScreen(
                     checked = useHttps,
                     onCheckedChange = {
                         useHttps = it
-                        publish()
+                        publishEndpoint()
+                    },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF061018),
+                        checkedTrackColor = Accent,
+                    ),
+                )
+            }
+
+            Text("Saved login", color = Color.White, fontWeight = FontWeight.SemiBold)
+
+            OutlinedTextField(
+                value = email,
+                onValueChange = {
+                    email = it
+                    if (rememberLogin) publishCredentials()
+                },
+                label = { Text("Email / username") },
+                placeholder = { Text("you@company.com") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                modifier = Modifier.fillMaxWidth(),
+                colors = fieldColors(),
+            )
+
+            OutlinedTextField(
+                value = password,
+                onValueChange = {
+                    password = it
+                    if (rememberLogin) publishCredentials()
+                },
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                modifier = Modifier.fillMaxWidth(),
+                colors = fieldColors(),
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Save username & password", color = Muted)
+                Switch(
+                    checked = rememberLogin,
+                    onCheckedChange = {
+                        rememberLogin = it
+                        publishCredentials()
                     },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color(0xFF061018),
@@ -196,20 +252,22 @@ private fun ConnectionScreen(
 
             Button(
                 onClick = {
-                    publish()
-                    onOpenDashboard()
+                    publishEndpoint()
+                    publishCredentials()
+                    onOpenLogin()
                 },
                 enabled = host.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
             ) {
-                Text("Open dashboard", fontWeight = FontWeight.Bold)
+                Text("Open login", fontWeight = FontWeight.Bold)
             }
 
             Button(
                 onClick = {
-                    publish()
-                    onOpenLogin()
+                    publishEndpoint()
+                    publishCredentials()
+                    onOpenDashboard()
                 },
                 enabled = host.isNotBlank(),
                 modifier = Modifier.fillMaxWidth().height(48.dp),
@@ -218,12 +276,12 @@ private fun ConnectionScreen(
                     contentColor = Color.White,
                 ),
             ) {
-                Text("Open login", fontWeight = FontWeight.Bold)
+                Text("Open dashboard", fontWeight = FontWeight.Bold)
             }
 
             TextButton(
                 onClick = {
-                    publish()
+                    publishEndpoint()
                     onOpenAbout()
                 },
                 enabled = host.isNotBlank(),
@@ -244,13 +302,48 @@ private fun ConnectionScreen(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun DashboardBrowser(url: String, onClose: () -> Unit) {
+private fun DashboardBrowser(
+    url: String,
+    email: String,
+    password: String,
+    onClose: () -> Unit,
+) {
     var progress by remember { mutableFloatStateOf(0f) }
     var webView by remember { mutableStateOf<WebView?>(null) }
 
     BackHandler {
         val wv = webView
         if (wv != null && wv.canGoBack()) wv.goBack() else onClose()
+    }
+
+    fun fillLogin(view: WebView) {
+        if (email.isBlank() && password.isBlank()) return
+        val emailJson = JSONObject.quote(email)
+        val passwordJson = JSONObject.quote(password)
+        val js = """
+            (function(){
+              var emailEl = document.getElementById('login-email') || document.querySelector('input[type=email], input[name=email]');
+              var passEl = document.getElementById('login-password') || document.querySelector('input[type=password], input[name=password]');
+              if (emailEl) {
+                emailEl.focus();
+                emailEl.value = $emailJson;
+                emailEl.dispatchEvent(new Event('input', { bubbles: true }));
+                emailEl.dispatchEvent(new Event('change', { bubbles: true }));
+              }
+              if (passEl) {
+                passEl.focus();
+                passEl.value = $passwordJson;
+                passEl.dispatchEvent(new Event('input', { bubbles: true }));
+                passEl.dispatchEvent(new Event('change', { bubbles: true }));
+              }
+              try {
+                localStorage.setItem('altera.signage.rememberLogin', '1');
+                localStorage.setItem('altera.signage.savedEmail', $emailJson);
+                localStorage.setItem('altera.signage.savedPassword', $passwordJson);
+              } catch (e) {}
+            })();
+        """.trimIndent()
+        view.evaluateJavascript(js, null)
     }
 
     Column(Modifier.fillMaxSize().background(Bg)) {
@@ -301,6 +394,12 @@ private fun DashboardBrowser(url: String, onClose: () -> Unit) {
                             view: WebView?,
                             request: WebResourceRequest?,
                         ): Boolean = false
+
+                        override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                            if (view != null && finishedUrl?.contains("/login") == true) {
+                                fillLogin(view)
+                            }
+                        }
                     }
                     loadUrl(url)
                     webView = this

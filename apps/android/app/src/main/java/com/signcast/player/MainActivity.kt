@@ -1,5 +1,6 @@
 package com.signcast.player
 
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -24,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -43,6 +46,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             val state by vm.state.collectAsState()
             var showSettings by remember { mutableStateOf(false) }
+            val activity = LocalContext.current as ComponentActivity
+
+            LaunchedEffect(state.orientation, state.readyItems.isNotEmpty(), showSettings) {
+                val target = when {
+                    showSettings || state.deviceToken == null -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+                    state.orientation == "vertical" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                    else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                }
+                if (activity.requestedOrientation != target) {
+                    activity.requestedOrientation = target
+                }
+            }
 
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 when {
