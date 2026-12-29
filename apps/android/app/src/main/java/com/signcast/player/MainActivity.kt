@@ -9,11 +9,17 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
@@ -27,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,6 +66,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            // Leave settings once playback is running again after Start.
+            LaunchedEffect(state.stopped, state.readyItems.isNotEmpty()) {
+                if (!state.stopped && state.readyItems.isNotEmpty() && showSettings) {
+                    showSettings = false
+                }
+            }
+
             Box(Modifier.fillMaxSize().background(Color.Black)) {
                 when {
                     state.deviceToken == null || showSettings -> {
@@ -76,6 +90,9 @@ class MainActivity : ComponentActivity() {
                             onStopPlaying = {
                                 vm.stopPlayback()
                                 showSettings = false
+                            },
+                            onStartPlaying = {
+                                vm.startPlayback()
                             },
                             onCheckServer = vm::checkServerConnection,
                             onCheckUpdate = { vm.checkForUpdate(manual = true) },
@@ -114,7 +131,39 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    state.stopped || state.deviceToken != null -> {
+                    state.stopped -> {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black)
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "Stopped",
+                                color = Color(0x66FFFFFF),
+                                fontSize = 18.sp,
+                            )
+                            Button(
+                                onClick = { vm.startPlayback() },
+                                modifier = Modifier
+                                    .padding(top = 20.dp)
+                                    .widthIn(min = 220.dp)
+                                    .height(48.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF2D9CDB),
+                                    contentColor = Color(0xFF061018),
+                                ),
+                            ) {
+                                Text("Start playing", fontWeight = FontWeight.Bold)
+                            }
+                            TextButton(onClick = { showSettings = true }) {
+                                Text("Settings", color = Color(0x88FFFFFF))
+                            }
+                        }
+                    }
+                    state.deviceToken != null -> {
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -123,12 +172,12 @@ class MainActivity : ComponentActivity() {
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                text = if (state.stopped) "Stopped" else state.status,
+                                text = state.status,
                                 color = Color(0x66FFFFFF),
                                 fontSize = 18.sp,
                             )
                         }
-                        if (!state.connected && !state.stopped) {
+                        if (!state.connected) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -158,6 +207,7 @@ class MainActivity : ComponentActivity() {
                             onPair = vm::pair,
                             onUnpair = vm::unpair,
                             onStopPlaying = vm::stopPlayback,
+                            onStartPlaying = vm::startPlayback,
                             onCheckServer = vm::checkServerConnection,
                             onCheckUpdate = { vm.checkForUpdate(manual = true) },
                             onInstallUpdate = vm::installAvailableUpdate,

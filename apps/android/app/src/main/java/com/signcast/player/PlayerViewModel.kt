@@ -323,6 +323,32 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Resume after a local stop: clear stopped flag and reload playlist from the server. */
+    fun startPlayback() {
+        viewModelScope.launch {
+            val token = _state.value.deviceToken
+            val serverUrl = _state.value.serverUrl
+            if (token.isNullOrBlank() || serverUrl.isBlank()) {
+                _state.value = _state.value.copy(error = "Pair the device before starting playback")
+                return@launch
+            }
+            _state.value = _state.value.copy(
+                stopped = false,
+                status = "Starting…",
+                error = null,
+            )
+            val json = runCatching { repo.fetchPlaylist(serverUrl, token) }.getOrNull()
+            if (json == null) {
+                _state.value = _state.value.copy(
+                    status = "Waiting for content",
+                    error = "Could not load playlist from server",
+                )
+                return@launch
+            }
+            applyPlaylistJson(json)
+        }
+    }
+
     fun updateServerEndpoint(endpoint: ServerEndpoint) {
         viewModelScope.launch { prefs.saveServerEndpoint(endpoint) }
     }

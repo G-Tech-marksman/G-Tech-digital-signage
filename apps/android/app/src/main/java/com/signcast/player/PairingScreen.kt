@@ -56,6 +56,7 @@ fun PairingScreen(
     onPair: (String) -> Unit,
     onUnpair: () -> Unit,
     onStopPlaying: (() -> Unit)? = null,
+    onStartPlaying: (() -> Unit)? = null,
     onCheckServer: (() -> Unit)? = null,
     onCheckUpdate: (() -> Unit)? = null,
     onInstallUpdate: (() -> Unit)? = null,
@@ -162,6 +163,7 @@ fun PairingScreen(
                     onPair = { onPair(code) },
                     onUnpair = onUnpair,
                     onStopPlaying = onStopPlaying,
+                    onStartPlaying = onStartPlaying,
                     onCheckServer = onCheckServer,
                 )
                 SettingsTab.Update -> UpdateTab(
@@ -221,6 +223,7 @@ private fun ConnectionTab(
     onPair: () -> Unit,
     onUnpair: () -> Unit,
     onStopPlaying: (() -> Unit)?,
+    onStartPlaying: (() -> Unit)?,
     onCheckServer: (() -> Unit)?,
 ) {
     Text("Server connection", color = Color.White, fontWeight = FontWeight.SemiBold)
@@ -343,7 +346,18 @@ private fun ConnectionTab(
             color = Muted,
         )
         Spacer(Modifier.height(4.dp))
-        if (!state.stopped && (state.readyItems.isNotEmpty() || state.playlist != null)) {
+        if (state.stopped) {
+            Button(
+                onClick = { onStartPlaying?.invoke() },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Accent,
+                    contentColor = Color(0xFF061018),
+                ),
+            ) {
+                Text("Start playing", fontWeight = FontWeight.Bold)
+            }
+        } else if (state.readyItems.isNotEmpty() || state.playlist != null) {
             Button(
                 onClick = { onStopPlaying?.invoke() },
                 modifier = Modifier.fillMaxWidth().height(48.dp),
