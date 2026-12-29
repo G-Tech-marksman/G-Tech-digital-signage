@@ -27,6 +27,11 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production-use-long-secret}
       MEDIA_ROOT: /var/signage/media
       APK_ROOT: /var/signage/apks
+      UPDATES_ROOT: /var/signage/updates
+      HOST_SIGNAGE_ROOT: /host/signage
+      SIGNAGE_GIT_URL: ${SIGNAGE_GIT_URL:-https://github.com/G-Tech-marksman/G-Tech-digital-signage.git}
+      SIGNAGE_GIT_BRANCH: ${SIGNAGE_GIT_BRANCH:-feature/apk-downloads}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-rami@g-tech.tech}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-Aboora1993@2020}
@@ -35,6 +40,11 @@ services:
     volumes:
       - ${MEDIA_HOST_PATH:-/var/signage/media}:/var/signage/media
       - ${APK_HOST_PATH:-/var/signage/apks}:/var/signage/apks
+      - ${UPDATES_HOST_PATH:-/var/signage/updates}:/var/signage/updates
+      - ${SIGNAGE_HOST_PATH:-/opt/signage}:/host/signage
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - ${DOCKER_GID:-0}
     ports:
       - "80:3000"
 

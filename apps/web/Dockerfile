@@ -18,8 +18,16 @@ FROM node:22-bookworm-slim AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN apt-get update && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
-RUN mkdir -p /var/signage/media /var/signage/apks
+RUN apt-get update && apt-get install -y \
+    openssl \
+    ca-certificates \
+    curl \
+    git \
+    unzip \
+    rsync \
+    docker.io \
+  && rm -rf /var/lib/apt/lists/*
+RUN mkdir -p /var/signage/media /var/signage/apks /var/signage/updates
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/.next ./.next

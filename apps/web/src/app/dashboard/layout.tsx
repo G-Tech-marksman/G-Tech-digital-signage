@@ -8,6 +8,7 @@ const links = [
   { href: "/dashboard/media", label: "Media" },
   { href: "/dashboard/playlists", label: "Playlists" },
   { href: "/dashboard/downloads", label: "Downloads" },
+  { href: "/dashboard/updates", label: "Updates" },
   { href: "/dashboard/users", label: "Users" },
 ];
 

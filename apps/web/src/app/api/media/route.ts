@@ -23,6 +23,7 @@ export async function POST(req: Request) {
   const { response } = await requireAdmin();
   if (response) return response;
 
+  // Large uploads (media / future zip) are handled by the Node runtime.
   const form = await req.formData();
   const file = form.get("file");
   if (!(file instanceof File)) return error("file required");
