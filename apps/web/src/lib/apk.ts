@@ -23,7 +23,10 @@ export function detectApkKindFromFilename(filename: string): ApkKind | null {
 }
 
 export function parseVersionFromAsset(filename: string, tag: string, releaseName: string) {
-  const fromFile = filename.match(/v?(\d+(?:\.\d+)*)/i);
+  // Prefer "-v1.2.3" / "_v1.2.3" in the filename so prefixes like "Corp" don't steal digits.
+  const fromFile =
+    filename.match(/[-_]v(\d+(?:\.\d+)*)/i) ||
+    filename.match(/v(\d+(?:\.\d+)*)/i);
   const fromTag = tag.match(/(\d+(?:\.\d+)*)/);
   const versionName =
     fromFile?.[1] || fromTag?.[1] || releaseName.replace(/[^\d.]/g, "") || "1.0.0";
