@@ -6,14 +6,14 @@ plugins {
 
 android {
     namespace = "com.signcast.player"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.signcast.player"
         minSdk = 31
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"http://10.0.2.2:80\"")
     }
 

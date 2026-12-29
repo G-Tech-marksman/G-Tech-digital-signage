@@ -34,6 +34,16 @@ jobs:
           printf '%s\n' "601085b94cd77f0b54ff86406957099ebe79ac9d" \
             > "$ANDROID_HOME/licenses/android-sdk-preview-license"
 
+      - name: Ensure Android SDK platform 35
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager 2>/dev/null | head -n 1)
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platforms;android-35" "build-tools;35.0.0" || true
+          else
+            echo "sdkmanager not found; Gradle may download platform 35 during build"
+          fi
+          ls "$ANDROID_HOME/platforms" || true
+
       - name: Build debug APK
         working-directory: apps/android
         run: |
