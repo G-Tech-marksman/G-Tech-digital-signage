@@ -38,4 +38,4 @@ COPY --from=builder /app/tsconfig.json ./
 COPY --from=builder /app/server.ts ./
 COPY --from=builder /app/src ./src
 EXPOSE 3000
-CMD ["sh", "-c", "npx prisma db push && npx tsx prisma/seed.ts && npx tsx server.ts"]
+CMD ["sh", "-c", "npx prisma db push --accept-data-loss && npx tsx prisma/seed.ts && npx tsx server.ts"]
