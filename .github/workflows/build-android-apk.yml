@@ -1,0 +1,66 @@
+name: Build Android Player APK
+
+on:
+  push:
+    branches: [feature/apk-downloads, master, main]
+    paths:
+      - "apps/android/**"
+      - ".github/workflows/build-android-apk.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build debug APK
+        working-directory: apps/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Read version
+        id: ver
+        working-directory: apps/android
+        run: |
+          CODE=$(grep versionCode app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          NAME=$(grep versionName app/build.gradle.kts | head -1 | sed -E 's/.*"(.*)".*/\1/')
+          echo "code=$CODE" >> "$GITHUB_OUTPUT"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p dist
+          cp apps/android/app/build/outputs/apk/debug/app-debug.apk \
+            "dist/G-Tech-Digital-Signage-v${{ steps.ver.outputs.name }}.apk"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gtech-player-apk
+          path: dist/*.apk
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-v${{ steps.ver.outputs.name }}
+          name: Player APK v${{ steps.ver.outputs.name }}
+          body: |
+            G-Tech Digital Signage Android player
+            - versionName: ${{ steps.ver.outputs.name }}
+            - versionCode: ${{ steps.ver.outputs.code }}
+          files: dist/*.apk
+          make_latest: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

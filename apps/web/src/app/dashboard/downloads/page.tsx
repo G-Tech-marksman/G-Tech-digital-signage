@@ -26,8 +26,10 @@ export default function DownloadsPage() {
   const [versionCode, setVersionCode] = useState("1");
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
+  const [syncing, setSyncing] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [publicOrigin, setPublicOrigin] = useState("");
 
   const load = useCallback(async () => {
     const res = await fetch("/api/apk");
@@ -36,7 +38,25 @@ export default function DownloadsPage() {
 
   useEffect(() => {
     load();
+    setPublicOrigin(window.location.origin);
   }, [load]);
+
+  async function syncFromGithub() {
+    setSyncing(true);
+    setError("");
+    setMessage("");
+    try {
+      const res = await fetch("/api/apk/sync-github", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "GitHub sync failed");
+      setMessage(data.message || "Synced from GitHub");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "GitHub sync failed");
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   async function onUpload(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -89,6 +109,11 @@ export default function DownloadsPage() {
   }
 
   const latest = releases.find((r) => r.isLatest) || releases[0];
+  const publicPage = `${publicOrigin}/download`;
+  const qrTarget = latest?.downloadUrl || publicPage;
+  const qrUrl = publicOrigin
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrTarget)}`
+    : "";
 
   return (
     <div className="fade-up" style={{ display: "grid", gap: "1.25rem" }}>
@@ -104,33 +129,86 @@ export default function DownloadsPage() {
           Downloads
         </h1>
         <p style={{ color: "var(--muted)", margin: "0.4rem 0 0" }}>
-          Publish the G-Tech Digital Signage player APK for phones and Android TV boxes. New uploads
-          become the latest update.
+          Publish the G-Tech Digital Signage player APK, sync new builds from GitHub, and share a QR
+          download link.
         </p>
       </div>
 
+      <div className="panel" style={{ padding: "1.2rem", display: "grid", gap: "0.85rem" }}>
+        <div style={{ fontWeight: 700 }}>Check GitHub for APK update</div>
+        <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem" }}>
+          Pulls the latest GitHub Release `.apk` into this server so phones/TVs can download it.
+        </p>
+        <button
+          className="btn btn-primary"
+          type="button"
+          onClick={syncFromGithub}
+          disabled={syncing}
+          style={{ justifySelf: "start" }}
+        >
+          {syncing ? "Checking GitHub…" : "Check update from GitHub"}
+        </button>
+      </div>
+
       {latest ? (
-        <div className="panel" style={{ padding: "1.2rem", display: "grid", gap: "0.75rem" }}>
-          <div style={{ fontWeight: 700 }}>Latest player</div>
-          <div style={{ color: "var(--muted)" }}>
-            v{latest.versionName} (code {latest.versionCode}) · {formatBytes(latest.sizeBytes)}
+        <div
+          className="panel"
+          style={{
+            padding: "1.2rem",
+            display: "grid",
+            gap: "1rem",
+            gridTemplateColumns: "minmax(0,1fr) auto",
+            alignItems: "center",
+          }}
+        >
+          <div style={{ display: "grid", gap: "0.65rem" }}>
+            <div style={{ fontWeight: 700 }}>Latest player (available on site)</div>
+            <div style={{ color: "var(--muted)" }}>
+              v{latest.versionName} (code {latest.versionCode}) · {formatBytes(latest.sizeBytes)}
+            </div>
+            {latest.notes ? <div>{latest.notes}</div> : null}
+            <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+              <a className="btn btn-primary" href={latest.downloadUrl}>
+                Download APK
+              </a>
+              <a className="btn btn-ghost" href="/download" target="_blank" rel="noreferrer">
+                Open public page
+              </a>
+            </div>
+            <div style={{ color: "var(--muted)", fontSize: "0.85rem" }}>
+              Public page: {publicPage}
+            </div>
           </div>
-          {latest.notes ? <div>{latest.notes}</div> : null}
-          <a className="btn btn-primary" href={latest.downloadUrl} style={{ justifySelf: "start" }}>
-            Download APK
-          </a>
-          <div style={{ color: "var(--muted)", fontSize: "0.85rem" }}>
-            Direct link: {latest.downloadUrl}
-          </div>
+          {qrUrl ? (
+            <div style={{ textAlign: "center" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={qrUrl}
+                alt="QR download"
+                width={160}
+                height={160}
+                style={{
+                  borderRadius: 12,
+                  background: "#fff",
+                  padding: 8,
+                  border: "1px solid var(--line)",
+                }}
+              />
+              <div style={{ color: "var(--muted)", fontSize: "0.8rem", marginTop: 6 }}>
+                Scan to download
+              </div>
+            </div>
+          ) : null}
         </div>
       ) : (
         <div className="panel" style={{ padding: "1.2rem", color: "var(--muted)" }}>
-          No APK published yet. Build `apps/android` and upload the APK below.
+          No APK on this server yet. Use <strong>Check update from GitHub</strong> after the Android
+          build workflow publishes a release, or upload an APK manually below.
         </div>
       )}
 
       <form className="panel" onSubmit={onUpload} style={{ padding: "1.1rem", display: "grid", gap: "0.75rem" }}>
-        <div style={{ fontWeight: 700 }}>Upload new APK update</div>
+        <div style={{ fontWeight: 700 }}>Upload APK manually</div>
         <input className="input" type="file" name="file" accept=".apk,application/vnd.android.package-archive" required />
         <div style={{ display: "grid", gap: "0.75rem", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))" }}>
           <input
@@ -199,7 +277,6 @@ export default function DownloadsPage() {
                 {release.filename} · {formatBytes(release.sizeBytes)} ·{" "}
                 {new Date(release.createdAt).toLocaleString()}
               </div>
-              {release.notes ? <div style={{ marginTop: 4 }}>{release.notes}</div> : null}
             </div>
             <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
               <a className="btn btn-ghost" href={release.downloadUrl}>
