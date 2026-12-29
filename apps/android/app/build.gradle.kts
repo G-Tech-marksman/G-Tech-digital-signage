@@ -12,8 +12,8 @@ android {
         applicationId = "com.signcast.player"
         minSdk = 31
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.0.12"
+        versionCode = 14
+        versionName = "1.0.13"
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
     }
 

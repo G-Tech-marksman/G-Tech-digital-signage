@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -47,7 +48,11 @@ private val Bg = Color(0xFF07111F)
 private val Accent = Color(0xFF2D9CDB)
 private val Muted = Color(0xFF8AA6BF)
 
-private enum class SettingsTab { Connection, Update }
+private const val ABOUT_BUILT_BY = "Rami Ghabboun"
+private const val ABOUT_PHONE = "+972 546836467"
+private const val ABOUT_PHONE_TEL = "tel:+972546836467"
+
+private enum class SettingsTab { Connection, Update, About }
 
 @Composable
 fun PairingScreen(
@@ -125,6 +130,12 @@ fun PairingScreen(
                 modifier = Modifier.weight(1f),
                 onClick = { tab = SettingsTab.Update },
             )
+            TabChip(
+                label = "About",
+                selected = tab == SettingsTab.About,
+                modifier = Modifier.weight(1f),
+                onClick = { tab = SettingsTab.About },
+            )
         }
 
         Spacer(Modifier.height(14.dp))
@@ -175,6 +186,7 @@ fun PairingScreen(
                     },
                     onInstallUpdate = onInstallUpdate,
                 )
+                SettingsTab.About -> AboutTab()
             }
 
             state.error?.let {
@@ -499,6 +511,34 @@ private fun UpdateTab(
                 fontWeight = FontWeight.Bold,
             )
         }
+    }
+}
+
+@Composable
+private fun AboutTab() {
+    val uriHandler = LocalUriHandler.current
+    Text("About", color = Color.White, fontWeight = FontWeight.SemiBold)
+    Text(
+        text = "Altera Corp Digital Signage",
+        color = Muted,
+        fontSize = 13.sp,
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text("Built by", color = Muted, fontSize = 13.sp)
+        Text(
+            text = ABOUT_BUILT_BY,
+            color = Color.White,
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+        )
+        Text("Phone", color = Muted, fontSize = 13.sp)
+        Text(
+            text = ABOUT_PHONE,
+            color = Accent,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.clickable { uriHandler.openUri(ABOUT_PHONE_TEL) },
+        )
     }
 }
 
