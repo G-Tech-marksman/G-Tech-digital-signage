@@ -75,8 +75,11 @@ jobs:
           # Verify both APKs are signed (stable release key — not ephemeral debug)
           "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee /tmp/player-certs.txt
           "$APKSIGNER" verify --print-certs management/build/outputs/apk/release/management-release.apk | tee /tmp/manager-certs.txt
-          grep -qi "Signer #1" /tmp/player-certs.txt
-          grep -qi "Signer #1" /tmp/manager-certs.txt
+          # apksigner prints "V2 Signer" / "Signer" depending on build-tools version
+          grep -Eiq "Signer|certificate DN" /tmp/player-certs.txt
+          grep -Eiq "Signer|certificate DN" /tmp/manager-certs.txt
+          grep -Fq "CN=Altera Corp Digital Signage" /tmp/player-certs.txt
+          grep -Fq "CN=Altera Corp Digital Signage" /tmp/manager-certs.txt
 
       - name: Read version
         id: ver
