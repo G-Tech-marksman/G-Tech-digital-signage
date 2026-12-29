@@ -2,19 +2,24 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useBranding } from "@/lib/useBranding";
 
 const links = [
   { href: "/dashboard", label: "Screens" },
+  { href: "/dashboard/sites", label: "Sites" },
   { href: "/dashboard/media", label: "Media" },
   { href: "/dashboard/playlists", label: "Playlists" },
   { href: "/dashboard/downloads", label: "Downloads" },
+  { href: "/dashboard/branding", label: "Branding" },
   { href: "/dashboard/updates", label: "Updates" },
   { href: "/dashboard/users", label: "Users" },
+  { href: "/dashboard/about", label: "About" },
 ];
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
+  const { branding } = useBranding();
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -32,14 +37,14 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           gap: "1rem",
           padding: "1.1rem 1.5rem",
           borderBottom: "1px solid var(--line)",
-          background: "rgba(11, 18, 16, 0.7)",
+          background: "rgba(7, 17, 31, 0.78)",
           backdropFilter: "blur(12px)",
           position: "sticky",
           top: 0,
           zIndex: 20,
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: "1.5rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "1.5rem", flexWrap: "wrap" }}>
           <Link
             href="/dashboard"
             style={{
@@ -54,15 +59,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             }}
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.svg" alt="G-Tech" width={36} height={36} />
+            <img src={branding.logoUrl} alt={branding.companyName} width={36} height={36} />
             <span>
-              G-Tech
+              {branding.companyName}
               <span style={{ display: "block", fontSize: "0.78rem", fontWeight: 650, color: "var(--muted)" }}>
-                Digital Signage
+                {branding.productName}
               </span>
             </span>
           </Link>
-          <nav style={{ display: "flex", gap: "0.35rem" }}>
+          <nav style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
             {links.map((link) => {
               const active =
                 link.href === "/dashboard"
@@ -75,9 +80,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                   style={{
                     padding: "0.45rem 0.85rem",
                     borderRadius: 999,
-                    color: active ? "#1a1405" : "var(--muted)",
+                    color: active ? "#061018" : "var(--muted)",
                     background: active
-                      ? "linear-gradient(135deg, #e0b12a, #c48910)"
+                      ? `linear-gradient(135deg, ${branding.accentColor2}, ${branding.accentColor})`
                       : "transparent",
                     fontWeight: 600,
                     fontSize: "0.92rem",

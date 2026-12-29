@@ -33,6 +33,30 @@ async function main() {
     },
   });
 
+  await prisma.branding.upsert({
+    where: { id: "default" },
+    update: {},
+    create: {
+      id: "default",
+      companyName: "Altera Corp",
+      productName: "Digital Signage",
+      tagline: "Sign in to push content to your screens.",
+      accentColor: "#2D9CDB",
+      accentColor2: "#7CC4F0",
+    },
+  });
+
+  await prisma.about.upsert({
+    where: { id: "default" },
+    update: {},
+    create: {
+      id: "default",
+      country: "Israel",
+      email: "RamiX.Ghabboun@alter.comn",
+      company: "",
+    },
+  });
+
   console.log(`Admin ready: ${email}`);
 }
 

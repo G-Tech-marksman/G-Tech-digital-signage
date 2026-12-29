@@ -16,3 +16,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "SigncastPlayer"
 include(":app")
+include(":management")

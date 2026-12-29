@@ -24,15 +24,18 @@ class Prefs(private val context: Context) {
         val host = prefs[serverHostKey]
         val port = prefs[serverPortKey]
         val https = prefs[serverHttpsKey] ?: false
+        val empty = ServerEndpoint.defaults()
 
         when {
-            !host.isNullOrBlank() -> ServerEndpoint(
+            // Drop old emulator default so fields start blank after upgrade
+            host == "10.0.2.2" || legacy == "http://10.0.2.2:80" || legacy == "http://10.0.2.2:3000" -> empty
+            host != null -> ServerEndpoint(
                 host = host,
-                port = port ?: "3000",
+                port = port.orEmpty(),
                 useHttps = https,
             )
             !legacy.isNullOrBlank() -> ServerEndpoint.fromUrl(legacy)
-            else -> ServerEndpoint.defaults()
+            else -> empty
         }
     }
 
@@ -45,7 +48,7 @@ class Prefs(private val context: Context) {
     suspend fun saveServerEndpoint(endpoint: ServerEndpoint) {
         context.dataStore.edit {
             it[serverHostKey] = endpoint.host.trim()
-            it[serverPortKey] = endpoint.port.trim().ifBlank { "3000" }
+            it[serverPortKey] = endpoint.port.trim()
             it[serverHttpsKey] = endpoint.useHttps
             it[serverUrlKey] = endpoint.toUrl()
         }
@@ -71,5 +74,9 @@ class Prefs(private val context: Context) {
 
     suspend fun saveLastPlaylist(json: String) {
         context.dataStore.edit { it[lastPlaylistKey] = json }
+    }
+
+    suspend fun clearLastPlaylist() {
+        context.dataStore.edit { it.remove(lastPlaylistKey) }
     }
 }

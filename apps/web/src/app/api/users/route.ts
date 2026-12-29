@@ -9,6 +9,7 @@ function publicUser(u: {
   role: string;
   createdAt: Date;
   updatedAt: Date;
+  sites?: { siteId: string; site?: { id: string; name: string } }[];
 }) {
   return {
     id: u.id,
@@ -17,14 +18,24 @@ function publicUser(u: {
     role: u.role,
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
+    siteIds: (u.sites || []).map((s) => s.siteId),
+    sites: (u.sites || [])
+      .map((s) => s.site)
+      .filter(Boolean),
   };
 }
 
 export async function GET() {
-  const { response } = await requireAdmin();
+  const { user: actor, response } = await requireAdmin();
   if (response) return response;
+  if (actor!.role !== "admin") return error("Only admins can list users", 403);
 
-  const users = await prisma.user.findMany({ orderBy: { createdAt: "asc" } });
+  const users = await prisma.user.findMany({
+    orderBy: { createdAt: "asc" },
+    include: {
+      sites: { include: { site: { select: { id: true, name: true } } } },
+    },
+  });
   return json(users.map(publicUser));
 }
 
@@ -40,6 +51,9 @@ export async function POST(req: Request) {
   const name = String(body?.name || "").trim() || "User";
   const password = String(body?.password || "");
   const role = body?.role === "operator" ? "operator" : "admin";
+  const siteIds = Array.isArray(body?.siteIds)
+    ? body.siteIds.map((x: unknown) => String(x))
+    : [];
 
   if (!email || !password) return error("Email and password required");
   if (password.length < 8) return error("Password must be at least 8 characters");
@@ -49,7 +63,18 @@ export async function POST(req: Request) {
 
   const passwordHash = await bcrypt.hash(password, 10);
   const created = await prisma.user.create({
-    data: { email, name, passwordHash, role },
+    data: {
+      email,
+      name,
+      passwordHash,
+      role,
+      sites: siteIds.length
+        ? { create: siteIds.map((siteId: string) => ({ siteId })) }
+        : undefined,
+    },
+    include: {
+      sites: { include: { site: { select: { id: true, name: true } } } },
+    },
   });
   return json(publicUser(created), 201);
 }

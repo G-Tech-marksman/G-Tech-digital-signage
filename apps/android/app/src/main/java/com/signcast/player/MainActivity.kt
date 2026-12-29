@@ -7,9 +7,12 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
@@ -19,8 +22,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -52,16 +58,81 @@ class MainActivity : ComponentActivity() {
                                 vm.unpair()
                                 showSettings = false
                             },
-                            onDownloadUpdate = { UpdateChecker.openDownload(this@MainActivity, it) },
+                            onStopPlaying = {
+                                vm.stopPlayback()
+                                showSettings = false
+                            },
+                            onCheckUpdate = { vm.checkForUpdate(manual = true) },
+                            onInstallUpdate = vm::installAvailableUpdate,
                         )
                     }
                     state.readyItems.isNotEmpty() -> {
                         PlaybackScreen(state.readyItems)
-                        TextButton(
-                            onClick = { showSettings = true },
-                            modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                        if (state.connected) {
+                            TextButton(
+                                onClick = { showSettings = true },
+                                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+                            ) {
+                                Text(state.status, color = Color(0x88FFFFFF))
+                            }
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp)
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x66000000))
+                                    .clickable {
+                                        vm.stopPlayback()
+                                        showSettings = true
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "✕",
+                                    color = Color(0xCCFFFFFF),
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                    state.stopped || state.deviceToken != null -> {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .background(Color.Black)
+                                .clickable { showSettings = true },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Text(state.status, color = Color(0x88FFFFFF))
+                            Text(
+                                text = if (state.stopped) "Stopped" else state.status,
+                                color = Color(0x66FFFFFF),
+                                fontSize = 18.sp,
+                            )
+                        }
+                        if (!state.connected && !state.stopped) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(10.dp)
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0x66000000))
+                                    .clickable {
+                                        vm.stopPlayback()
+                                        showSettings = true
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = "✕",
+                                    color = Color(0xCCFFFFFF),
+                                    fontSize = 12.sp,
+                                    textAlign = TextAlign.Center,
+                                )
+                            }
                         }
                     }
                     else -> {
@@ -70,7 +141,9 @@ class MainActivity : ComponentActivity() {
                             onServerEndpointChange = vm::updateServerEndpoint,
                             onPair = vm::pair,
                             onUnpair = vm::unpair,
-                            onDownloadUpdate = { UpdateChecker.openDownload(this@MainActivity, it) },
+                            onStopPlaying = vm::stopPlayback,
+                            onCheckUpdate = { vm.checkForUpdate(manual = true) },
+                            onInstallUpdate = vm::installAvailableUpdate,
                         )
                     }
                 }

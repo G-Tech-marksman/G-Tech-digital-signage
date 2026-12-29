@@ -1,11 +1,12 @@
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, json, error } from "@/lib/api";
+import { canAccessScreen } from "@/lib/sites";
 import { pushPlaylistToScreen } from "@/server/ws-hub";
 
 type Params = { params: Promise<{ id: string }> };
 
 export async function POST(req: Request, { params }: Params) {
-  const { response } = await requireAdmin();
+  const { user, response } = await requireAdmin();
   if (response) return response;
   const { id } = await params;
   const body = await req.json().catch(() => null);
@@ -19,6 +20,7 @@ export async function POST(req: Request, { params }: Params) {
 
   const screen = await prisma.screen.findUnique({ where: { id } });
   if (!screen) return error("Screen not found", 404);
+  if (!(await canAccessScreen(user!, screen))) return error("Forbidden", 403);
 
   const updated = await prisma.screen.update({
     where: { id },
@@ -26,7 +28,10 @@ export async function POST(req: Request, { params }: Params) {
       currentPlaylistId: playlistId,
       playlistRevision: { increment: 1 },
     },
-    include: { currentPlaylist: { select: { id: true, name: true } } },
+    include: {
+      currentPlaylist: { select: { id: true, name: true } },
+      site: { select: { id: true, name: true } },
+    },
   });
 
   if (push) {

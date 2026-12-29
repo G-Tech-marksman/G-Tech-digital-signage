@@ -20,6 +20,8 @@ class PlayerConnection(
     private val scope: CoroutineScope,
     private val onStatus: (String) -> Unit,
     private val onPlaylist: (JSONObject) -> Unit,
+    private val onStop: () -> Unit = {},
+    private val onConnectedChanged: (Boolean) -> Unit = {},
 ) {
     private val client = OkHttpClient.Builder()
         .pingInterval(20, TimeUnit.SECONDS)
@@ -46,11 +48,13 @@ class PlayerConnection(
         reconnectJob?.cancel()
         socket?.close(1000, "stop")
         socket = null
+        onConnectedChanged(false)
     }
 
     private fun connect() {
         if (!shouldRun.get()) return
         socket?.cancel()
+        onConnectedChanged(false)
         onStatus("Connecting…")
         val wsUrl = serverUrl
             .replace("https://", "wss://")
@@ -61,6 +65,7 @@ class PlayerConnection(
 
     private val listener = object : WebSocketListener() {
         override fun onOpen(webSocket: WebSocket, response: Response) {
+            onConnectedChanged(true)
             onStatus("Online")
             webSocket.send(
                 JSONObject()
@@ -81,6 +86,7 @@ class PlayerConnection(
             val json = runCatching { JSONObject(text) }.getOrNull() ?: return
             when (json.optString("type")) {
                 "playlist" -> onPlaylist(json)
+                "stop" -> onStop()
                 "error" -> onStatus(json.optString("error", "Server error"))
                 "screen_ack" -> onStatus("Paired · ${json.optString("name")}")
             }
@@ -102,6 +108,7 @@ class PlayerConnection(
 
     private fun scheduleReconnect(status: String) {
         if (!shouldRun.get()) return
+        onConnectedChanged(false)
         onStatus(status)
         heartbeatJob?.cancel()
         reconnectJob?.cancel()

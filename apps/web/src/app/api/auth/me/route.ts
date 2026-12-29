@@ -6,11 +6,19 @@ import { error, json } from "@/lib/api";
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return error("Unauthorized", 401);
+  const withSites = await prisma.user.findUnique({
+    where: { id: user.id },
+    include: {
+      sites: { include: { site: { select: { id: true, name: true } } } },
+    },
+  });
   return json({
     id: user.id,
     email: user.email,
     name: user.name,
     role: user.role,
+    siteIds: (withSites?.sites || []).map((s) => s.siteId),
+    sites: (withSites?.sites || []).map((s) => s.site).filter(Boolean),
   });
 }
 

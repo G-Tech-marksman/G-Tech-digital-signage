@@ -83,6 +83,16 @@ export default function ScreensPage() {
     await load();
   }
 
+  async function stopPlaying(screenId: string) {
+    const res = await fetch(`/api/screens/${screenId}/stop`, { method: "POST" });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      setMessage(data.error || "Stop failed");
+      return;
+    }
+    setMessage("Playback stopped on screen");
+  }
+
   async function resetPairing(id: string) {
     await fetch(`/api/screens/${id}`, {
       method: "PATCH",
@@ -213,6 +223,13 @@ export default function ScreensPage() {
                   onClick={() => assign(screen.id, screen.currentPlaylistId || "")}
                 >
                   Push now
+                </button>
+                <button
+                  className="btn btn-ghost"
+                  type="button"
+                  onClick={() => stopPlaying(screen.id)}
+                >
+                  Stop playing
                 </button>
                 <button className="btn btn-ghost" type="button" onClick={() => resetPairing(screen.id)}>
                   Reset pairing

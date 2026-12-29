@@ -1,10 +1,10 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useBranding } from "@/lib/useBranding";
 
 export default function LoginPage() {
-  const router = useRouter();
+  const { branding } = useBranding();
   const [email, setEmail] = useState("rami@g-tech.tech");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -42,26 +42,31 @@ export default function LoginPage() {
     >
       <div className="panel fade-up" style={{ width: "min(420px, 100%)", padding: "2rem" }}>
         <div style={{ marginBottom: "1.75rem" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.85rem", flexWrap: "wrap" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.svg" alt="G-Tech" width={48} height={48} />
+            <img
+              src={branding.logoFullUrl}
+              alt={branding.companyName}
+              height={36}
+              style={{ width: "auto", maxWidth: 180, objectFit: "contain" }}
+            />
             <div
               style={{
                 fontFamily: "var(--font-display)",
-                fontSize: "1.65rem",
+                fontSize: "1.35rem",
                 fontWeight: 800,
                 letterSpacing: "-0.03em",
                 lineHeight: 1.15,
               }}
             >
-              G-Tech
+              {branding.companyName}
               <br />
-              Digital Signage
+              <span style={{ fontSize: "0.95rem", fontWeight: 650, color: "var(--muted)" }}>
+                {branding.productName}
+              </span>
             </div>
           </div>
-          <p style={{ color: "var(--muted)", margin: "0.75rem 0 0" }}>
-            Sign in to push content to your screens.
-          </p>
+          <p style={{ color: "var(--muted)", margin: "0.75rem 0 0" }}>{branding.tagline}</p>
         </div>
 
         <form onSubmit={onSubmit} style={{ display: "grid", gap: "0.9rem" }}>
@@ -85,11 +90,9 @@ export default function LoginPage() {
               required
             />
           </label>
-          {error ? (
-            <div style={{ color: "#ffb4b4", fontSize: "0.9rem" }}>{error}</div>
-          ) : null}
+          {error ? <div style={{ color: "#ffb4b4", fontSize: "0.9rem" }}>{error}</div> : null}
           <button className="btn btn-primary" type="submit" disabled={loading}>
-            {loading ? "Signing in…" : "Enter dashboard"}
+            {loading ? "Signing in…" : "Sign in"}
           </button>
         </form>
       </div>

@@ -35,9 +35,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-private val Bg = Color(0xFF0B1210)
-private val Accent = Color(0xFFD4A017)
-private val Muted = Color(0xFF8AA396)
+private val Bg = Color(0xFF07111F)
+private val Accent = Color(0xFF2D9CDB)
+private val Muted = Color(0xFF8AA6BF)
 
 @Composable
 fun PairingScreen(
@@ -45,7 +45,9 @@ fun PairingScreen(
     onServerEndpointChange: (ServerEndpoint) -> Unit,
     onPair: (String) -> Unit,
     onUnpair: () -> Unit,
-    onDownloadUpdate: ((String) -> Unit)? = null,
+    onStopPlaying: (() -> Unit)? = null,
+    onCheckUpdate: (() -> Unit)? = null,
+    onInstallUpdate: (() -> Unit)? = null,
 ) {
     var code by remember { mutableStateOf("") }
     var host by remember(state.serverHost) { mutableStateOf(state.serverHost) }
@@ -66,16 +68,16 @@ fun PairingScreen(
         modifier = Modifier
             .fillMaxSize()
             .background(
-                Brush.verticalGradient(listOf(Color(0xFF101816), Bg, Color(0xFF0D1411)))
+                Brush.verticalGradient(listOf(Color(0xFF0C1A2E), Bg, Color(0xFF091525)))
             )
             .padding(32.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = "G-Tech",
+            text = "Altera Corp",
             color = Color.White,
-            fontSize = 40.sp,
+            fontSize = 36.sp,
             fontWeight = FontWeight.Bold,
         )
         Text(
@@ -142,17 +144,19 @@ fun PairingScreen(
                         publishEndpoint(nextHttps = it)
                     },
                     colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color(0xFF1A1405),
+                        checkedThumbColor = Color(0xFF061018),
                         checkedTrackColor = Accent,
                     ),
                 )
             }
 
-            Text(
-                text = "Connecting to ${ServerEndpoint(host, port.ifBlank { "3000" }, useHttps).toUrl()}",
-                color = Muted,
-                fontSize = 13.sp,
-            )
+            if (host.isNotBlank()) {
+                Text(
+                    text = "Connecting to ${ServerEndpoint(host, port, useHttps).toUrl()}",
+                    color = Muted,
+                    fontSize = 13.sp,
+                )
+            }
 
             if (state.deviceToken == null) {
                 OutlinedTextField(
@@ -171,18 +175,37 @@ fun PairingScreen(
                     },
                     enabled = code.length >= 4 && host.isNotBlank() && port.isNotBlank() && !state.pairing,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1405)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
                 ) {
                     Text(if (state.pairing) "Pairing…" else "Pair device", fontWeight = FontWeight.Bold)
                 }
             } else {
                 Text("Screen: ${state.screenName ?: "Player"}", color = Color.White)
-                Text("Waiting for content push…", color = Muted)
+                Text(
+                    text = when {
+                        state.stopped -> "Playback stopped"
+                        state.readyItems.isNotEmpty() -> "Playing · ${state.status}"
+                        else -> "Waiting for content push…"
+                    },
+                    color = Muted,
+                )
                 Spacer(Modifier.height(4.dp))
+                if (!state.stopped && (state.readyItems.isNotEmpty() || state.playlist != null)) {
+                    Button(
+                        onClick = { onStopPlaying?.invoke() },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF5C2B2B),
+                            contentColor = Color.White,
+                        ),
+                    ) {
+                        Text("Stop playing", fontWeight = FontWeight.Bold)
+                    }
+                }
                 Button(
                     onClick = { publishEndpoint() },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1405)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
                 ) {
                     Text("Save & reconnect", fontWeight = FontWeight.Bold)
                 }
@@ -191,6 +214,26 @@ fun PairingScreen(
                 }
             }
 
+            Text("App updates", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text(
+                text = "Installed v${BuildConfig.VERSION_NAME} (code ${BuildConfig.VERSION_CODE})",
+                color = Muted,
+                fontSize = 13.sp,
+            )
+            Button(
+                onClick = { onCheckUpdate?.invoke() },
+                enabled = !state.updateBusy && host.isNotBlank(),
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF1B3350),
+                    contentColor = Color.White,
+                ),
+            ) {
+                Text(
+                    text = if (state.updateChecking) "Checking…" else "Check for update",
+                    fontWeight = FontWeight.Bold,
+                )
+            }
             state.availableUpdate?.let { update ->
                 Text(
                     text = "Update available: v${update.versionName}",
@@ -200,12 +243,31 @@ fun PairingScreen(
                 if (update.notes.isNotBlank()) {
                     Text(update.notes, color = Muted, fontSize = 13.sp)
                 }
+            }
+            state.updateMessage?.let { msg ->
+                Text(msg, color = Muted, fontSize = 13.sp)
+            }
+            state.updateProgress?.let { progress ->
+                Text(
+                    text = "${(progress * 100).toInt()}%",
+                    color = Accent,
+                    fontSize = 13.sp,
+                )
+            }
+            if (state.availableUpdate != null) {
                 Button(
-                    onClick = { onDownloadUpdate?.invoke(update.downloadUrl) },
+                    onClick = { onInstallUpdate?.invoke() },
+                    enabled = !state.updateBusy,
                     modifier = Modifier.fillMaxWidth().height(48.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF1A1405)),
+                    colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
                 ) {
-                    Text("Download update", fontWeight = FontWeight.Bold)
+                    Text(
+                        text = when {
+                            state.updateBusy -> "Downloading & installing…"
+                            else -> "Download & install"
+                        },
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
 

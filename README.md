@@ -1,4 +1,4 @@
-# G-Tech Digital Signage
+# Altera Corp Digital Signage
 
 Self-hosted digital signage for Ubuntu: modern dashboard, realtime push, and Android 12+ player APK.
 
@@ -25,7 +25,17 @@ Default login:
 
 Change these in `.env` before production use.
 
-### Optional HTTPS / port 80
+### Branding
+
+Dashboard → **Branding**: set company/product name, accent colors, and upload square logo, full wordmark, and favicon. Changes apply to login, dashboard, and download pages.
+
+### Public access (anywhere)
+
+Public hostname: **http://digital.g-tech.tech:2070**
+
+Set `PUBLIC_BASE_URL=http://digital.g-tech.tech:2070` in `.env` (APK download links, QR codes, and session cookies use this). LAN access on `http://192.168.1.71` can still work when you are on the same network.
+
+### Optional local HTTPS / port 80
 
 ```bash
 docker compose --profile proxy up -d
@@ -37,7 +47,8 @@ docker compose --profile proxy up -d
 2. Dashboard → **Downloads** → upload/build the Signcast Player APK (or download latest)  
 3. Install APK on Android 12+ phone/TV → IP + port `80` + pairing code  
 4. Upload media → create playlist → assign to screen → **Push now**  
-5. When you publish a newer APK in **Downloads**, players can detect and download the update
+5. Use **Stop playing** on a screen (or **Stop** on the player) to blank it; **Push now** resumes  
+6. When you publish a newer APK in **Downloads**, players can detect and download the update
 
 ## Deploy updates from GitHub
 

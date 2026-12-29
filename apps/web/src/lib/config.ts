@@ -8,6 +8,10 @@ export function apkRoot() {
   return process.env.APK_ROOT || path.join(process.cwd(), "apks");
 }
 
+export function brandingRoot() {
+  return process.env.BRANDING_ROOT || path.join(process.cwd(), "branding");
+}
+
 export function publicBaseUrl() {
   return (process.env.PUBLIC_BASE_URL || "http://localhost").replace(/\/$/, "");
 }

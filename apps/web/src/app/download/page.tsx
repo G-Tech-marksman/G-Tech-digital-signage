@@ -23,24 +23,6 @@ export default async function PublicDownloadPage() {
       }}
     >
       <div className="panel fade-up" style={{ width: "min(520px, 100%)", padding: "1.75rem" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.85rem", marginBottom: "1.2rem" }}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.svg" alt="G-Tech" width={48} height={48} />
-          <div>
-            <div
-              style={{
-                fontFamily: "var(--font-display)",
-                fontWeight: 800,
-                fontSize: "1.45rem",
-                letterSpacing: "-0.03em",
-              }}
-            >
-              G-Tech Digital Signage
-            </div>
-            <div style={{ color: "var(--muted)", fontSize: "0.9rem" }}>Android player download</div>
-          </div>
-        </div>
-
         <DownloadClient
           hasApk={Boolean(latest)}
           versionName={latest?.versionName || null}

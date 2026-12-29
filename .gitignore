@@ -10,7 +10,10 @@ apps/web/prisma/*.db
 apps/web/prisma/*.db-journal
 apps/android/.gradle/
 apps/android/app/build/
+apps/android/management/build/
 apps/android/local.properties
+/package-lock.json
+/package.json
 *.apk
 *.aab
 .DS_Store

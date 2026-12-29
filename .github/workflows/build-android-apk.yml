@@ -44,12 +44,12 @@ jobs:
           fi
           ls "$ANDROID_HOME/platforms" || true
 
-      - name: Build debug APK
+      - name: Build debug APKs
         working-directory: apps/android
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew :app:assembleDebug :management:assembleDebug --no-daemon --stacktrace
 
       - name: Read version
         id: ver
@@ -57,31 +57,37 @@ jobs:
         run: |
           CODE=$(grep versionCode app/build.gradle.kts | head -1 | grep -oE '[0-9]+')
           NAME=$(grep versionName app/build.gradle.kts | head -1 | sed -E 's/.*"(.*)".*/\1/')
+          MCODE=$(grep versionCode management/build.gradle.kts | head -1 | grep -oE '[0-9]+')
+          MNAME=$(grep versionName management/build.gradle.kts | head -1 | sed -E 's/.*"(.*)".*/\1/')
           echo "code=$CODE" >> "$GITHUB_OUTPUT"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "mcode=$MCODE" >> "$GITHUB_OUTPUT"
+          echo "mname=$MNAME" >> "$GITHUB_OUTPUT"
 
-      - name: Prepare APK artifact
+      - name: Prepare APK artifacts
         run: |
           mkdir -p dist
           cp apps/android/app/build/outputs/apk/debug/app-debug.apk \
-            "dist/G-Tech-Digital-Signage-v${{ steps.ver.outputs.name }}.apk"
+            "dist/Altera-Corp-Digital-Signage-v${{ steps.ver.outputs.name }}.apk"
+          cp apps/android/management/build/outputs/apk/debug/management-debug.apk \
+            "dist/Altera-Signage-Manager-v${{ steps.ver.outputs.mname }}.apk"
           ls -lh dist
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: gtech-player-apk
+          name: gtech-android-apks
           path: dist/*.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-v${{ steps.ver.outputs.name }}
-          name: Player APK v${{ steps.ver.outputs.name }}
+          name: Altera Signage APKs v${{ steps.ver.outputs.name }}
           body: |
-            G-Tech Digital Signage Android player
-            - versionName: ${{ steps.ver.outputs.name }}
-            - versionCode: ${{ steps.ver.outputs.code }}
+            Altera Corp Digital Signage Android builds
+            - Player: v${{ steps.ver.outputs.name }} (code ${{ steps.ver.outputs.code }})
+            - Manager: v${{ steps.ver.outputs.mname }} (code ${{ steps.ver.outputs.mcode }})
           files: dist/*.apk
           make_latest: true
         env:

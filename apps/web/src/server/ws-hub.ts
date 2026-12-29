@@ -15,6 +15,7 @@ type HubState = {
   clients: WeakMap<WebSocket, ClientMeta>;
   screensById: Map<string, Set<WebSocket>>;
   dashboards: Set<WebSocket>;
+  stoppedScreens: Set<string>;
   attached: boolean;
 };
 
@@ -26,6 +27,7 @@ function hub(): HubState {
       clients: new WeakMap(),
       screensById: new Map(),
       dashboards: new Set(),
+      stoppedScreens: new Set(),
       attached: false,
     };
   }
@@ -85,6 +87,8 @@ export async function pushPlaylistToScreen(screenId: string) {
   const payload = await buildPlaylistPayload(screenId);
   if (!payload) return;
 
+  hub().stoppedScreens.delete(screenId);
+
   const sockets = hub().screensById.get(screenId);
   if (sockets) {
     for (const ws of sockets) send(ws, payload);
@@ -94,6 +98,23 @@ export async function pushPlaylistToScreen(screenId: string) {
     type: "screen_update",
     screenId,
     revision: payload.revision,
+    stopped: false,
+  });
+}
+
+/** Blank the player immediately without unassigning the playlist. */
+export function stopPlaybackOnScreen(screenId: string) {
+  hub().stoppedScreens.add(screenId);
+  const sockets = hub().screensById.get(screenId);
+  if (sockets) {
+    for (const ws of sockets) {
+      send(ws, { type: "stop", screenId });
+    }
+  }
+  broadcastDashboards({
+    type: "screen_update",
+    screenId,
+    stopped: true,
   });
 }
 
@@ -169,8 +190,12 @@ export function attachWebSocketHub(server: HttpServer) {
         state.clients.set(ws, { kind: "screen", screenId: screen.id, deviceToken });
         await markOnline(screen.id);
         send(ws, { type: "screen_ack", screenId: screen.id, name: screen.name });
-        const playlist = await buildPlaylistPayload(screen.id);
-        if (playlist) send(ws, playlist);
+        if (state.stoppedScreens.has(screen.id)) {
+          send(ws, { type: "stop", screenId: screen.id });
+        } else {
+          const playlist = await buildPlaylistPayload(screen.id);
+          if (playlist) send(ws, playlist);
+        }
         return;
       }
 

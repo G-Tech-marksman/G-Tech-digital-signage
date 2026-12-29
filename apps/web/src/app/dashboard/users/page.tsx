@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import type { Site } from "@/lib/types";
 
 type UserRow = {
   id: string;
@@ -8,10 +9,13 @@ type UserRow = {
   name: string;
   role: string;
   createdAt: string;
+  siteIds?: string[];
+  sites?: { id: string; name: string }[];
 };
 
 export default function UsersPage() {
   const [users, setUsers] = useState<UserRow[]>([]);
+  const [sites, setSites] = useState<Site[]>([]);
   const [me, setMe] = useState<UserRow | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -20,22 +24,33 @@ export default function UsersPage() {
   const [newEmail, setNewEmail] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [newRole, setNewRole] = useState("operator");
+  const [newSiteIds, setNewSiteIds] = useState<string[]>([]);
 
   const [editId, setEditId] = useState<string | null>(null);
   const [editName, setEditName] = useState("");
   const [editEmail, setEditEmail] = useState("");
   const [editPassword, setEditPassword] = useState("");
   const [editRole, setEditRole] = useState("admin");
+  const [editSiteIds, setEditSiteIds] = useState<string[]>([]);
 
   const load = useCallback(async () => {
-    const [uRes, meRes] = await Promise.all([fetch("/api/users"), fetch("/api/auth/me")]);
+    const [uRes, meRes, sRes] = await Promise.all([
+      fetch("/api/users"),
+      fetch("/api/auth/me"),
+      fetch("/api/sites"),
+    ]);
     if (uRes.ok) setUsers(await uRes.json());
     if (meRes.ok) setMe(await meRes.json());
+    if (sRes.ok) setSites(await sRes.json());
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  function toggleId(list: string[], id: string, set: (v: string[]) => void) {
+    set(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  }
 
   async function createUser(e: FormEvent) {
     e.preventDefault();
@@ -49,6 +64,7 @@ export default function UsersPage() {
         email: newEmail,
         password: newPassword,
         role: newRole,
+        siteIds: newSiteIds,
       }),
     });
     const data = await res.json();
@@ -59,6 +75,7 @@ export default function UsersPage() {
     setNewName("");
     setNewEmail("");
     setNewPassword("");
+    setNewSiteIds([]);
     setMessage("User created");
     await load();
   }
@@ -69,6 +86,7 @@ export default function UsersPage() {
     setEditEmail(user.email);
     setEditPassword("");
     setEditRole(user.role);
+    setEditSiteIds(user.siteIds || user.sites?.map((s) => s.id) || []);
     setError("");
     setMessage("");
   }
@@ -78,10 +96,11 @@ export default function UsersPage() {
     if (!editId) return;
     setError("");
     setMessage("");
-    const body: Record<string, string> = {
+    const body: Record<string, unknown> = {
       name: editName,
       email: editEmail,
       role: editRole,
+      siteIds: editSiteIds,
     };
     if (editPassword) body.password = editPassword;
 
@@ -114,6 +133,52 @@ export default function UsersPage() {
 
   const isAdmin = me?.role === "admin";
 
+  function siteChecklist(
+    selected: string[],
+    onToggle: (id: string) => void,
+  ) {
+    if (sites.length === 0) {
+      return (
+        <div style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
+          No sites yet. Create sites first, then assign them here.
+        </div>
+      );
+    }
+    return (
+      <div
+        style={{
+          display: "grid",
+          gap: "0.35rem",
+          gridTemplateColumns: "repeat(auto-fill,minmax(180px,1fr))",
+        }}
+      >
+        {sites.map((site) => (
+          <label
+            key={site.id}
+            style={{
+              display: "flex",
+              gap: "0.45rem",
+              alignItems: "center",
+              padding: "0.45rem 0.55rem",
+              borderRadius: 8,
+              border: "1px solid var(--line)",
+              background: selected.includes(site.id) ? "rgba(212,160,23,0.12)" : "transparent",
+              cursor: "pointer",
+              fontSize: "0.9rem",
+            }}
+          >
+            <input
+              type="checkbox"
+              checked={selected.includes(site.id)}
+              onChange={() => onToggle(site.id)}
+            />
+            {site.name}
+          </label>
+        ))}
+      </div>
+    );
+  }
+
   return (
     <div className="fade-up" style={{ display: "grid", gap: "1.25rem" }}>
       <div>
@@ -128,7 +193,7 @@ export default function UsersPage() {
           Users
         </h1>
         <p style={{ color: "var(--muted)", margin: "0.4rem 0 0" }}>
-          Add operators, and edit admin email or password anytime.
+          Assign sites to users. Each user can open Sites and manage every site assigned to them.
         </p>
       </div>
 
@@ -174,6 +239,10 @@ export default function UsersPage() {
               <option value="admin">Admin</option>
             </select>
           </div>
+          <div>
+            <div style={{ fontWeight: 600, marginBottom: "0.45rem" }}>Assigned sites</div>
+            {siteChecklist(newSiteIds, (id) => toggleId(newSiteIds, id, setNewSiteIds))}
+          </div>
           <button className="btn btn-primary" type="submit" style={{ justifySelf: "start" }}>
             Create user
           </button>
@@ -211,6 +280,12 @@ export default function UsersPage() {
                     </select>
                   ) : null}
                 </div>
+                {isAdmin ? (
+                  <div>
+                    <div style={{ fontWeight: 600, marginBottom: "0.45rem" }}>Assigned sites</div>
+                    {siteChecklist(editSiteIds, (id) => toggleId(editSiteIds, id, setEditSiteIds))}
+                  </div>
+                ) : null}
                 <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
                   <button className="btn btn-primary" type="submit">
                     Save
@@ -239,6 +314,13 @@ export default function UsersPage() {
                     </span>
                   </div>
                   <div style={{ color: "var(--muted)", fontSize: "0.9rem" }}>{user.email}</div>
+                  <div style={{ color: "var(--muted)", fontSize: "0.85rem", marginTop: 4 }}>
+                    {user.role === "admin"
+                      ? "Admin · all sites"
+                      : user.sites?.length
+                        ? `Sites: ${user.sites.map((s) => s.name).join(", ")}`
+                        : "No sites assigned"}
+                  </div>
                 </div>
                 <div style={{ display: "flex", gap: "0.5rem" }}>
                   {(isAdmin || me?.id === user.id) && (

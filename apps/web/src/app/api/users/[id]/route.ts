@@ -11,6 +11,7 @@ function publicUser(u: {
   role: string;
   createdAt: Date;
   updatedAt: Date;
+  sites?: { siteId: string; site?: { id: string; name: string } }[];
 }) {
   return {
     id: u.id,
@@ -19,6 +20,10 @@ function publicUser(u: {
     role: u.role,
     createdAt: u.createdAt,
     updatedAt: u.updatedAt,
+    siteIds: (u.sites || []).map((s) => s.siteId),
+    sites: (u.sites || [])
+      .map((s) => s.site)
+      .filter(Boolean),
   };
 }
 
@@ -68,13 +73,38 @@ export async function PATCH(req: Request, { params }: Params) {
     data.passwordHash = await bcrypt.hash(password, 10);
   }
 
-  // Keep at least one admin
   if (data.role === "operator" && target.role === "admin") {
     const adminCount = await prisma.user.count({ where: { role: "admin" } });
     if (adminCount <= 1) return error("Cannot demote the last admin", 400);
   }
 
-  const updated = await prisma.user.update({ where: { id }, data });
+  if (body?.siteIds !== undefined) {
+    if (actor!.role !== "admin") return error("Only admins can assign sites", 403);
+    const siteIds: string[] = [];
+    if (Array.isArray(body.siteIds)) {
+      for (const value of body.siteIds as unknown[]) {
+        const siteId = String(value);
+        if (!siteIds.includes(siteId)) siteIds.push(siteId);
+      }
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.userSite.deleteMany({ where: { userId: id } });
+      if (siteIds.length) {
+        await tx.userSite.createMany({
+          data: siteIds.map((siteId) => ({ userId: id, siteId })),
+          skipDuplicates: true,
+        });
+      }
+    });
+  }
+
+  const updated = await prisma.user.update({
+    where: { id },
+    data,
+    include: {
+      sites: { include: { site: { select: { id: true, name: true } } } },
+    },
+  });
   return json(publicUser(updated));
 }
 

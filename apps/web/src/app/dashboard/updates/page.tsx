@@ -14,6 +14,31 @@ type UpdateJob = {
   finishedAt?: string;
 };
 
+type ApkCheck = {
+  updateAvailable: boolean;
+  github: {
+    tag: string;
+    versionName: string;
+    versionCode: number;
+    notes: string;
+    apkName: string;
+    sizeBytes: number;
+    releaseUrl: string | null;
+  };
+  local: {
+    versionName: string;
+    versionCode: number;
+    sizeBytes: number;
+    downloadUrl: string;
+  } | null;
+};
+
+function formatBytes(n: number) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export default function UpdatesPage() {
   const [branch, setBranch] = useState("feature/apk-downloads");
   const [repoUrl, setRepoUrl] = useState(
@@ -23,6 +48,16 @@ export default function UpdatesPage() {
   const [uploadPercent, setUploadPercent] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
+  const [apkCheck, setApkCheck] = useState<ApkCheck | null>(null);
+  const [apkBusy, setApkBusy] = useState<"check" | "deploy" | null>(null);
+  const [apkMessage, setApkMessage] = useState("");
+  const [apkError, setApkError] = useState("");
+  const [localLatest, setLocalLatest] = useState<{
+    versionName: string;
+    versionCode: number;
+    sizeBytes: number;
+    downloadUrl: string;
+  } | null>(null);
   const pollRef = useRef<number | null>(null);
 
   const stopPoll = () => {
@@ -45,6 +80,21 @@ export default function UpdatesPage() {
     }, 1500);
   }, []);
 
+  const loadLocalApk = useCallback(async () => {
+    const res = await fetch("/api/apk/latest");
+    if (!res.ok) {
+      setLocalLatest(null);
+      return;
+    }
+    const data = await res.json();
+    setLocalLatest({
+      versionName: data.versionName,
+      versionCode: data.versionCode,
+      sizeBytes: data.sizeBytes,
+      downloadUrl: data.downloadUrl,
+    });
+  }, []);
+
   useEffect(() => {
     (async () => {
       const res = await fetch("/api/system/update/status");
@@ -57,8 +107,59 @@ export default function UpdatesPage() {
         }
       }
     })();
+    loadLocalApk();
     return () => stopPoll();
-  }, [pollJob]);
+  }, [pollJob, loadLocalApk]);
+
+  async function checkApkUpdate() {
+    setApkBusy("check");
+    setApkError("");
+    setApkMessage("");
+    try {
+      const res = await fetch("/api/apk/check-github");
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "APK check failed");
+      setApkCheck(data);
+      setApkMessage(
+        data.updateAvailable
+          ? `GitHub has v${data.github.versionName} (code ${data.github.versionCode}) ready to deploy`
+          : `Already current with GitHub v${data.github.versionName}`
+      );
+      if (data.local) setLocalLatest(data.local);
+    } catch (err) {
+      setApkError(err instanceof Error ? err.message : "APK check failed");
+    } finally {
+      setApkBusy(null);
+    }
+  }
+
+  async function downloadAndDeployApk() {
+    setApkBusy("deploy");
+    setApkError("");
+    setApkMessage("");
+    try {
+      const res = await fetch("/api/apk/sync-github", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "APK deploy failed");
+      setApkMessage(data.message || "APK downloaded and deployed");
+      if (data.release) {
+        setLocalLatest({
+          versionName: data.release.versionName,
+          versionCode: data.release.versionCode,
+          sizeBytes: data.release.sizeBytes,
+          downloadUrl: data.release.downloadUrl,
+        });
+      }
+      await loadLocalApk();
+      // Refresh check status after deploy
+      const checkRes = await fetch("/api/apk/check-github");
+      if (checkRes.ok) setApkCheck(await checkRes.json());
+    } catch (err) {
+      setApkError(err instanceof Error ? err.message : "APK deploy failed");
+    } finally {
+      setApkBusy(null);
+    }
+  }
 
   async function updateFromGithub(e: FormEvent) {
     e.preventDefault();
@@ -140,8 +241,55 @@ export default function UpdatesPage() {
           System updates
         </h1>
         <p style={{ color: "var(--muted)", margin: "0.4rem 0 0" }}>
-          Pull the latest code from GitHub or upload a project zip. Progress shows upload + deploy.
+          Pull the latest code from GitHub or upload a project zip. Also check, download, and deploy
+          the latest player APK for devices.
         </p>
+      </div>
+
+      <div className="panel" style={{ padding: "1.15rem", display: "grid", gap: "0.85rem" }}>
+        <div style={{ fontWeight: 700 }}>Player APK</div>
+        <div style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
+          {localLatest
+            ? `On this server: v${localLatest.versionName} (code ${localLatest.versionCode}) · ${formatBytes(localLatest.sizeBytes)}`
+            : "No APK published on this server yet"}
+        </div>
+        {apkCheck ? (
+          <div style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
+            GitHub latest: v{apkCheck.github.versionName} (code {apkCheck.github.versionCode}) ·{" "}
+            {apkCheck.github.apkName} · {formatBytes(apkCheck.github.sizeBytes)}
+            {apkCheck.updateAvailable ? " · newer than server" : " · already deployed"}
+          </div>
+        ) : null}
+        <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={checkApkUpdate}
+            disabled={apkBusy !== null}
+          >
+            {apkBusy === "check" ? "Checking…" : "Check for APK update"}
+          </button>
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={downloadAndDeployApk}
+            disabled={apkBusy !== null}
+          >
+            {apkBusy === "deploy" ? "Downloading & deploying…" : "Download & deploy APK"}
+          </button>
+          {localLatest ? (
+            <a className="btn btn-ghost" href={localLatest.downloadUrl}>
+              Download from server
+            </a>
+          ) : null}
+          <a className="btn btn-ghost" href="/dashboard/downloads">
+            Open Downloads
+          </a>
+        </div>
+        {apkMessage ? (
+          <div style={{ color: "var(--accent)", fontSize: "0.9rem" }}>{apkMessage}</div>
+        ) : null}
+        {apkError ? <div style={{ color: "#ffb4b4", fontSize: "0.9rem" }}>{apkError}</div> : null}
       </div>
 
       <div className="panel" style={{ padding: "1.15rem", display: "grid", gap: "0.75rem" }}>

@@ -1,6 +1,18 @@
+export type Site = {
+  id: string;
+  name: string;
+  notes: string;
+  createdAt?: string;
+  updatedAt?: string;
+  screens?: Screen[];
+  users?: { userId: string; user?: { id: string; name: string; email: string } }[];
+  _count?: { screens: number; users?: number };
+};
+
 export type Screen = {
   id: string;
   name: string;
+  siteId?: string | null;
   pairingCode: string | null;
   deviceToken: string | null;
   status: string;
@@ -8,6 +20,7 @@ export type Screen = {
   currentPlaylistId: string | null;
   playlistRevision: number;
   currentPlaylist?: { id: string; name: string } | null;
+  site?: { id: string; name: string } | null;
 };
 
 export type MediaAsset = {

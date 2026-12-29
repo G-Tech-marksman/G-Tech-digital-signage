@@ -129,25 +129,52 @@ export default function DownloadsPage() {
           Downloads
         </h1>
         <p style={{ color: "var(--muted)", margin: "0.4rem 0 0" }}>
-          Publish the G-Tech Digital Signage player APK, sync new builds from GitHub, and share a QR
+          Publish the Altera Corp Digital Signage player APK, sync new builds from GitHub, and share a QR
           download link.
         </p>
       </div>
 
       <div className="panel" style={{ padding: "1.2rem", display: "grid", gap: "0.85rem" }}>
-        <div style={{ fontWeight: 700 }}>Check GitHub for APK update</div>
+        <div style={{ fontWeight: 700 }}>GitHub APK update</div>
         <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem" }}>
-          Pulls the latest GitHub Release `.apk` into this server so phones/TVs can download it.
+          Check the latest GitHub Release, then download and deploy it to this server for players.
         </p>
-        <button
-          className="btn btn-primary"
-          type="button"
-          onClick={syncFromGithub}
-          disabled={syncing}
-          style={{ justifySelf: "start" }}
-        >
-          {syncing ? "Checking GitHub…" : "Check update from GitHub"}
-        </button>
+        <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={async () => {
+              setSyncing(true);
+              setError("");
+              setMessage("");
+              try {
+                const res = await fetch("/api/apk/check-github");
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || "Check failed");
+                setMessage(
+                  data.updateAvailable
+                    ? `GitHub has v${data.github.versionName} — use Download & deploy`
+                    : `Already on GitHub latest v${data.github.versionName}`
+                );
+              } catch (err) {
+                setError(err instanceof Error ? err.message : "Check failed");
+              } finally {
+                setSyncing(false);
+              }
+            }}
+            disabled={syncing}
+          >
+            {syncing ? "Working…" : "Check for update"}
+          </button>
+          <button
+            className="btn btn-primary"
+            type="button"
+            onClick={syncFromGithub}
+            disabled={syncing}
+          >
+            {syncing ? "Deploying…" : "Download & deploy"}
+          </button>
+        </div>
       </div>
 
       {latest ? (

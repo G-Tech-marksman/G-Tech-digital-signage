@@ -27,6 +27,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-me-in-production-use-long-secret}
       MEDIA_ROOT: /var/signage/media
       APK_ROOT: /var/signage/apks
+      BRANDING_ROOT: /var/signage/branding
       UPDATES_ROOT: /var/signage/updates
       HOST_SIGNAGE_ROOT: /host/signage
       SIGNAGE_GIT_URL: ${SIGNAGE_GIT_URL:-https://github.com/G-Tech-marksman/G-Tech-digital-signage.git}
@@ -40,6 +41,7 @@ services:
     volumes:
       - ${MEDIA_HOST_PATH:-/var/signage/media}:/var/signage/media
       - ${APK_HOST_PATH:-/var/signage/apks}:/var/signage/apks
+      - ${BRANDING_HOST_PATH:-/var/signage/branding}:/var/signage/branding
       - ${UPDATES_HOST_PATH:-/var/signage/updates}:/var/signage/updates
       - ${SIGNAGE_HOST_PATH:-/opt/signage}:/host/signage
       - /var/run/docker.sock:/var/run/docker.sock

@@ -37,12 +37,19 @@ data class ServerEndpoint(
             }
 
             return ServerEndpoint(
-                host = hostPart.ifBlank { "10.0.2.2" },
-                port = portPart.filter { it.isDigit() }.ifBlank { "3000" },
+                host = hostPart.trim(),
+                port = portPart.filter { it.isDigit() },
                 useHttps = useHttps,
             )
         }
 
-        fun defaults() = fromUrl(BuildConfig.DEFAULT_SERVER_URL)
+        fun defaults(): ServerEndpoint {
+            val configured = BuildConfig.DEFAULT_SERVER_URL.trim()
+            return if (configured.isBlank()) {
+                ServerEndpoint(host = "", port = "", useHttps = false)
+            } else {
+                fromUrl(configured)
+            }
+        }
     }
 }

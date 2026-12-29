@@ -1,15 +1,15 @@
 :root {
-  --bg0: #0b1210;
-  --bg1: #121c18;
-  --bg2: #1a2822;
-  --line: rgba(180, 210, 190, 0.12);
-  --text: #e8f2ec;
-  --muted: #8aa396;
-  --accent: #d4a017;
-  --accent-2: #3ecf8e;
+  --bg0: #07111f;
+  --bg1: #0c1a2e;
+  --bg2: #13263f;
+  --line: rgba(140, 190, 230, 0.14);
+  --text: #e8f2fa;
+  --muted: #8aa6bf;
+  --accent: #2d9cdb;
+  --accent-2: #7cc4f0;
   --danger: #e85d5d;
   --ok: #3ecf8e;
-  --warn: #d4a017;
+  --warn: #2d9cdb;
   --font-display: "Syne", sans-serif;
   --font-body: "Manrope", sans-serif;
   --radius: 14px;
@@ -32,9 +32,9 @@ body {
 
 body {
   background:
-    radial-gradient(1200px 600px at 10% -10%, rgba(62, 207, 142, 0.16), transparent 55%),
-    radial-gradient(900px 500px at 100% 0%, rgba(212, 160, 23, 0.12), transparent 50%),
-    linear-gradient(160deg, #0b1210 0%, #101816 45%, #0d1411 100%);
+    radial-gradient(1200px 600px at 10% -10%, rgba(45, 156, 219, 0.18), transparent 55%),
+    radial-gradient(900px 500px at 100% 0%, rgba(124, 196, 240, 0.12), transparent 50%),
+    linear-gradient(160deg, #07111f 0%, #0c1a2e 45%, #091525 100%);
   background-attachment: fixed;
 }
 
@@ -79,8 +79,8 @@ textarea {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #e0b12a, #c48910);
-  color: #1a1405;
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: #061018;
   font-weight: 700;
 }
 
@@ -95,7 +95,7 @@ textarea {
 }
 
 .btn-ghost:hover {
-  border-color: rgba(212, 160, 23, 0.45);
+  border-color: rgba(45, 156, 219, 0.55);
 }
 
 .btn-danger {

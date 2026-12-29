@@ -15,11 +15,34 @@ model User {
   role         String   @default("admin") // admin | operator
   createdAt    DateTime @default(now())
   updatedAt    DateTime @default(now()) @updatedAt
+
+  sites UserSite[]
+}
+
+model Site {
+  id        String   @id @default(cuid())
+  name      String
+  notes     String   @default("")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  screens Screen[]
+  users   UserSite[]
+}
+
+model UserSite {
+  userId String
+  siteId String
+  user   User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  site   Site @relation(fields: [siteId], references: [id], onDelete: Cascade)
+
+  @@id([userId, siteId])
 }
 
 model Screen {
   id                String    @id @default(cuid())
   name              String
+  siteId            String?
   pairingCode       String?   @unique
   deviceToken       String?   @unique
   status            String    @default("offline") // online | offline | unpaired
@@ -29,6 +52,7 @@ model Screen {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
+  site            Site?     @relation(fields: [siteId], references: [id], onDelete: SetNull)
   currentPlaylist Playlist? @relation(fields: [currentPlaylistId], references: [id], onDelete: SetNull)
 }
 
@@ -80,4 +104,27 @@ model ApkRelease {
   createdAt   DateTime @default(now())
 
   @@unique([versionCode])
+}
+
+/** Singleton row id = "default" — editable from Dashboard → Branding */
+model Branding {
+  id               String   @id @default("default")
+  companyName      String   @default("Altera Corp")
+  productName      String   @default("Digital Signage")
+  tagline          String   @default("Sign in to push content to your screens.")
+  accentColor      String   @default("#2D9CDB")
+  accentColor2     String   @default("#7CC4F0")
+  logoFile         String?
+  logoFullFile     String?
+  iconFile         String?
+  updatedAt        DateTime @updatedAt
+}
+
+/** Singleton row id = "default" — Dashboard → About (builtBy/phone fixed in app code) */
+model About {
+  id        String   @id @default("default")
+  country   String   @default("Israel")
+  email     String   @default("RamiX.Ghabboun@alter.comn")
+  company   String   @default("")
+  updatedAt DateTime @updatedAt
 }
