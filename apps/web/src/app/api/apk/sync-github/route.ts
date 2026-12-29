@@ -35,7 +35,9 @@ async function syncAsset(
   const { versionName, versionCode } = parseVersionFromAsset(
     asset.name,
     release.tag_name,
-    release.name
+    release.name,
+    release.body || "",
+    appKind
   );
 
   const existing = await prisma.apkRelease.findUnique({

@@ -39,12 +39,18 @@ class UpdateChecker {
                 if (!resp.isSuccessful) return@withContext null
                 val json = JSONObject(resp.body?.string().orEmpty())
                 val remoteCode = json.optInt("versionCode", 0)
-                if (remoteCode <= currentVersionCode) return@withContext null
-                var downloadUrl = json.optString("downloadUrl")
-                if (downloadUrl.startsWith("/")) downloadUrl = base + downloadUrl
+                val remoteName = json.optString("versionName")
+                val localName = BuildConfig.VERSION_NAME
+                // Same release name → already up to date (ignore legacy 10011-style codes).
+                if (remoteName == localName) return@withContext null
+                val newerByName = isNewerVersionName(remoteName, localName)
+                val newerByCode = remoteCode > currentVersionCode
+                if (!newerByName && !newerByCode) return@withContext null
+                // Always download from the player's configured server (not PUBLIC_BASE_URL tunnel).
+                val downloadUrl = rewriteToServer(base, json.optString("downloadUrl"), json.optString("id"))
                 if (downloadUrl.isBlank()) return@withContext null
                 ApkUpdate(
-                    versionName = json.optString("versionName"),
+                    versionName = remoteName,
                     versionCode = remoteCode,
                     notes = json.optString("notes"),
                     downloadUrl = downloadUrl,
@@ -96,6 +102,38 @@ class UpdateChecker {
     }
 
     companion object {
+        private fun rewriteToServer(serverBase: String, downloadUrl: String, apkId: String): String {
+            val base = serverBase.trimEnd('/')
+            if (apkId.isNotBlank()) return "$base/api/apk/$apkId/download"
+            if (downloadUrl.isBlank()) return ""
+            if (downloadUrl.startsWith("/")) return base + downloadUrl
+            return runCatching {
+                val uri = java.net.URI(downloadUrl)
+                val path = buildString {
+                    append(uri.rawPath ?: "")
+                    if (!uri.rawQuery.isNullOrBlank()) append('?').append(uri.rawQuery)
+                }
+                if (path.startsWith("/")) base + path else downloadUrl
+            }.getOrDefault(downloadUrl)
+        }
+
+        /** Semver-ish compare: true when remote is strictly newer than local. */
+        fun isNewerVersionName(remote: String, local: String): Boolean {
+            fun parts(v: String) =
+                v.trim().removePrefix("v").split('.', '-', '_')
+                    .mapNotNull { it.toIntOrNull() }
+            val r = parts(remote)
+            val l = parts(local)
+            if (r.isEmpty() || l.isEmpty()) return false
+            val n = maxOf(r.size, l.size)
+            for (i in 0 until n) {
+                val a = r.getOrElse(i) { 0 }
+                val b = l.getOrElse(i) { 0 }
+                if (a != b) return a > b
+            }
+            return false
+        }
+
         fun canInstallPackages(context: Context): Boolean =
             context.packageManager.canRequestPackageInstalls()
 

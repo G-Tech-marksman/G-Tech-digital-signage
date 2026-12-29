@@ -22,16 +22,38 @@ export function detectApkKindFromFilename(filename: string): ApkKind | null {
   return "player";
 }
 
-export function parseVersionFromAsset(filename: string, tag: string, releaseName: string) {
-  // Prefer "-v1.2.3" / "_v1.2.3" in the filename so prefixes like "Corp" don't steal digits.
+/**
+ * Prefer the real Android versionCode from the release notes
+ * ("Player: v1.0.11 (code 12)") so in-app updaters match BuildConfig.VERSION_CODE.
+ * Fall back to a derived code from the semver string.
+ */
+export function parseVersionFromAsset(
+  filename: string,
+  tag: string,
+  releaseName: string,
+  releaseBody = "",
+  appKind: ApkKind = "player"
+) {
   const fromFile =
     filename.match(/[-_]v(\d+(?:\.\d+)*)/i) ||
     filename.match(/v(\d+(?:\.\d+)*)/i);
   const fromTag = tag.match(/(\d+(?:\.\d+)*)/);
   const versionName =
     fromFile?.[1] || fromTag?.[1] || releaseName.replace(/[^\d.]/g, "") || "1.0.0";
+
+  const kindLabel = appKind === "manager" ? "Manager" : "Player";
+  const fromNotes =
+    releaseBody.match(
+      new RegExp(`${kindLabel}:\\s*v?[\\d.]+\\s*\\(code\\s*(\\d+)\\)`, "i")
+    ) ||
+    releaseBody.match(
+      new RegExp(`${appKind}[^\\n]*\\(code\\s*(\\d+)\\)`, "i")
+    );
+
   const parts = versionName.split(".").map((n) => Number(n) || 0);
-  const versionCode =
+  const derivedCode =
     (parts[0] || 0) * 10000 + (parts[1] || 0) * 100 + (parts[2] || 0) || 1;
+  const versionCode = fromNotes?.[1] ? Number(fromNotes[1]) || derivedCode : derivedCode;
+
   return { versionName, versionCode };
 }
