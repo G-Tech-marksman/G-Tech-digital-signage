@@ -16,6 +16,10 @@ apps/android/local.properties
 /package.json
 *.apk
 *.aab
+*.jks
+*.keystore
+apps/android/signing/*.tmp
+apps/android/keystore.properties
 .DS_Store
 scripts/ssh-tools/
 *.tmp
