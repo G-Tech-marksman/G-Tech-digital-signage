@@ -52,7 +52,7 @@ class MainActivity : ComponentActivity() {
                                 vm.unpair()
                                 showSettings = false
                             },
-                            onDownloadUpdate = { UpdateChecker.openDownload(this, it) },
+                            onDownloadUpdate = { UpdateChecker.openDownload(this@MainActivity, it) },
                         )
                     }
                     state.readyItems.isNotEmpty() -> {
@@ -70,7 +70,7 @@ class MainActivity : ComponentActivity() {
                             onServerEndpointChange = vm::updateServerEndpoint,
                             onPair = vm::pair,
                             onUnpair = vm::unpair,
-                            onDownloadUpdate = { UpdateChecker.openDownload(this, it) },
+                            onDownloadUpdate = { UpdateChecker.openDownload(this@MainActivity, it) },
                         )
                     }
                 }
