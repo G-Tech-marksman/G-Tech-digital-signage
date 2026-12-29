@@ -4,13 +4,19 @@ import { DownloadClient } from "./DownloadClient";
 
 export const dynamic = "force-dynamic";
 
-export default async function PublicDownloadPage() {
-  const latest =
-    (await prisma.apkRelease.findFirst({ where: { isLatest: true } })) ||
-    (await prisma.apkRelease.findFirst({ orderBy: { versionCode: "desc" } }));
+async function latestFor(kind: "player" | "manager") {
+  return (
+    (await prisma.apkRelease.findFirst({ where: { appKind: kind, isLatest: true } })) ||
+    (await prisma.apkRelease.findFirst({
+      where: { appKind: kind },
+      orderBy: { versionCode: "desc" },
+    }))
+  );
+}
 
+export default async function PublicDownloadPage() {
+  const [player, manager] = await Promise.all([latestFor("player"), latestFor("manager")]);
   const base = publicBaseUrl();
-  const downloadUrl = latest ? `${base}/api/apk/${latest.id}/download` : null;
   const pageUrl = `${base}/download`;
 
   return (
@@ -22,15 +28,31 @@ export default async function PublicDownloadPage() {
         padding: "2rem",
       }}
     >
-      <div className="panel fade-up" style={{ width: "min(520px, 100%)", padding: "1.75rem" }}>
+      <div className="panel fade-up" style={{ width: "min(560px, 100%)", padding: "1.75rem" }}>
         <DownloadClient
-          hasApk={Boolean(latest)}
-          versionName={latest?.versionName || null}
-          versionCode={latest?.versionCode || null}
-          notes={latest?.notes || ""}
-          downloadUrl={downloadUrl}
           pageUrl={pageUrl}
-          sizeBytes={latest?.sizeBytes || 0}
+          player={
+            player
+              ? {
+                  versionName: player.versionName,
+                  versionCode: player.versionCode,
+                  notes: player.notes,
+                  downloadUrl: `${base}/api/apk/${player.id}/download`,
+                  sizeBytes: player.sizeBytes,
+                }
+              : null
+          }
+          manager={
+            manager
+              ? {
+                  versionName: manager.versionName,
+                  versionCode: manager.versionCode,
+                  notes: manager.notes,
+                  downloadUrl: `${base}/api/apk/${manager.id}/download`,
+                  sizeBytes: manager.sizeBytes,
+                }
+              : null
+          }
         />
       </div>
     </main>

@@ -94,6 +94,7 @@ model PlaylistItem {
 
 model ApkRelease {
   id          String   @id @default(cuid())
+  appKind     String   @default("player") // player | manager
   versionName String
   versionCode Int
   filename    String
@@ -103,7 +104,7 @@ model ApkRelease {
   isLatest    Boolean  @default(false)
   createdAt   DateTime @default(now())
 
-  @@unique([versionCode])
+  @@unique([appKind, versionCode])
 }
 
 /** Singleton row id = "default" — editable from Dashboard → Branding */

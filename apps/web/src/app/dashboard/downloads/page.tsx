@@ -2,8 +2,12 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
+type ApkKind = "player" | "manager";
+
 type ApkRelease = {
   id: string;
+  appKind: ApkKind;
+  label?: string;
   versionName: string;
   versionCode: number;
   filename: string;
@@ -20,8 +24,13 @@ function formatBytes(n: number) {
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function kindLabel(kind: ApkKind) {
+  return kind === "manager" ? "Management app" : "Player app";
+}
+
 export default function DownloadsPage() {
   const [releases, setReleases] = useState<ApkRelease[]>([]);
+  const [appKind, setAppKind] = useState<ApkKind>("player");
   const [versionName, setVersionName] = useState("1.0.0");
   const [versionCode, setVersionCode] = useState("1");
   const [notes, setNotes] = useState("");
@@ -62,6 +71,7 @@ export default function DownloadsPage() {
     e.preventDefault();
     const form = e.currentTarget;
     const fd = new FormData(form);
+    fd.set("appKind", appKind);
     fd.set("versionName", versionName);
     fd.set("versionCode", versionCode);
     fd.set("notes", notes);
@@ -73,7 +83,9 @@ export default function DownloadsPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Upload failed");
       form.reset();
-      setMessage(`Published ${data.versionName} (code ${data.versionCode}) as latest`);
+      setMessage(
+        `Published ${kindLabel(appKind)} ${data.versionName} (code ${data.versionCode}) as latest`
+      );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Upload failed");
@@ -93,7 +105,7 @@ export default function DownloadsPage() {
       setError(data.error || "Failed");
       return;
     }
-    setMessage("Latest APK updated — players can download the new version");
+    setMessage("Latest APK updated for that app");
     await load();
   }
 
@@ -108,12 +120,79 @@ export default function DownloadsPage() {
     await load();
   }
 
-  const latest = releases.find((r) => r.isLatest) || releases[0];
+  const latestPlayer =
+    releases.find((r) => r.appKind === "player" && r.isLatest) ||
+    releases.find((r) => r.appKind === "player");
+  const latestManager =
+    releases.find((r) => r.appKind === "manager" && r.isLatest) ||
+    releases.find((r) => r.appKind === "manager");
   const publicPage = `${publicOrigin}/download`;
-  const qrTarget = latest?.downloadUrl || publicPage;
-  const qrUrl = publicOrigin
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=${encodeURIComponent(qrTarget)}`
-    : "";
+
+  function LatestCard({
+    title,
+    release,
+  }: {
+    title: string;
+    release: ApkRelease | undefined;
+  }) {
+    const qrUrl =
+      publicOrigin && release
+        ? `https://api.qrserver.com/v1/create-qr-code/?size=160x160&data=${encodeURIComponent(
+            release.downloadUrl
+          )}`
+        : "";
+    return (
+      <div
+        className="panel"
+        style={{
+          padding: "1.2rem",
+          display: "grid",
+          gap: "1rem",
+          gridTemplateColumns: "minmax(0,1fr) auto",
+          alignItems: "center",
+        }}
+      >
+        <div style={{ display: "grid", gap: "0.65rem" }}>
+          <div style={{ fontWeight: 700 }}>{title}</div>
+          {release ? (
+            <>
+              <div style={{ color: "var(--muted)" }}>
+                v{release.versionName} (code {release.versionCode}) · {formatBytes(release.sizeBytes)}
+              </div>
+              {release.notes ? <div>{release.notes}</div> : null}
+              <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+                <a className="btn btn-primary" href={release.downloadUrl}>
+                  Download APK
+                </a>
+                <a className="btn btn-ghost" href="/download" target="_blank" rel="noreferrer">
+                  Open public page
+                </a>
+              </div>
+            </>
+          ) : (
+            <div style={{ color: "var(--muted)" }}>Not on this server yet</div>
+          )}
+        </div>
+        {qrUrl ? (
+          <div style={{ textAlign: "center" }}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={qrUrl}
+              alt="QR download"
+              width={140}
+              height={140}
+              style={{
+                borderRadius: 12,
+                background: "#fff",
+                padding: 8,
+                border: "1px solid var(--line)",
+              }}
+            />
+          </div>
+        ) : null}
+      </div>
+    );
+  }
 
   return (
     <div className="fade-up" style={{ display: "grid", gap: "1.25rem" }}>
@@ -129,15 +208,17 @@ export default function DownloadsPage() {
           Downloads
         </h1>
         <p style={{ color: "var(--muted)", margin: "0.4rem 0 0" }}>
-          Publish the Altera Corp Digital Signage player APK, sync new builds from GitHub, and share a QR
-          download link.
+          Publish player and management APKs, sync from GitHub, and share public download links.
         </p>
+        <div style={{ color: "var(--muted)", fontSize: "0.85rem", marginTop: 6 }}>
+          Public page: {publicPage}
+        </div>
       </div>
 
       <div className="panel" style={{ padding: "1.2rem", display: "grid", gap: "0.85rem" }}>
         <div style={{ fontWeight: 700 }}>GitHub APK update</div>
         <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem" }}>
-          Check the latest GitHub Release, then download and deploy it to this server for players.
+          Pulls player and management `.apk` assets from the latest GitHub Release onto this server.
         </p>
         <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
           <button
@@ -151,11 +232,19 @@ export default function DownloadsPage() {
                 const res = await fetch("/api/apk/check-github");
                 const data = await res.json();
                 if (!res.ok) throw new Error(data.error || "Check failed");
-                setMessage(
-                  data.updateAvailable
-                    ? `GitHub has v${data.github.versionName} — use Download & deploy`
-                    : `Already on GitHub latest v${data.github.versionName}`
+                const parts = (data.apps || []).map(
+                  (a: {
+                    label: string;
+                    updateAvailable: boolean;
+                    github?: { versionName: string } | null;
+                  }) =>
+                    a.github
+                      ? `${a.label}: GitHub v${a.github.versionName}${
+                          a.updateAvailable ? " (newer)" : " (current)"
+                        }`
+                      : `${a.label}: not in release`
                 );
+                setMessage(parts.join(" · ") || (data.updateAvailable ? "Updates available" : "Up to date"));
               } catch (err) {
                 setError(err instanceof Error ? err.message : "Check failed");
               } finally {
@@ -172,72 +261,38 @@ export default function DownloadsPage() {
             onClick={syncFromGithub}
             disabled={syncing}
           >
-            {syncing ? "Deploying…" : "Download & deploy"}
+            {syncing ? "Deploying…" : "Download & deploy both"}
           </button>
         </div>
       </div>
 
-      {latest ? (
-        <div
-          className="panel"
-          style={{
-            padding: "1.2rem",
-            display: "grid",
-            gap: "1rem",
-            gridTemplateColumns: "minmax(0,1fr) auto",
-            alignItems: "center",
-          }}
-        >
-          <div style={{ display: "grid", gap: "0.65rem" }}>
-            <div style={{ fontWeight: 700 }}>Latest player (available on site)</div>
-            <div style={{ color: "var(--muted)" }}>
-              v{latest.versionName} (code {latest.versionCode}) · {formatBytes(latest.sizeBytes)}
-            </div>
-            {latest.notes ? <div>{latest.notes}</div> : null}
-            <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
-              <a className="btn btn-primary" href={latest.downloadUrl}>
-                Download APK
-              </a>
-              <a className="btn btn-ghost" href="/download" target="_blank" rel="noreferrer">
-                Open public page
-              </a>
-            </div>
-            <div style={{ color: "var(--muted)", fontSize: "0.85rem" }}>
-              Public page: {publicPage}
-            </div>
-          </div>
-          {qrUrl ? (
-            <div style={{ textAlign: "center" }}>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={qrUrl}
-                alt="QR download"
-                width={160}
-                height={160}
-                style={{
-                  borderRadius: 12,
-                  background: "#fff",
-                  padding: 8,
-                  border: "1px solid var(--line)",
-                }}
-              />
-              <div style={{ color: "var(--muted)", fontSize: "0.8rem", marginTop: 6 }}>
-                Scan to download
-              </div>
-            </div>
-          ) : null}
-        </div>
-      ) : (
-        <div className="panel" style={{ padding: "1.2rem", color: "var(--muted)" }}>
-          No APK on this server yet. Use <strong>Check update from GitHub</strong> after the Android
-          build workflow publishes a release, or upload an APK manually below.
-        </div>
-      )}
+      <LatestCard title="Latest player app" release={latestPlayer} />
+      <LatestCard title="Latest management app" release={latestManager} />
 
       <form className="panel" onSubmit={onUpload} style={{ padding: "1.1rem", display: "grid", gap: "0.75rem" }}>
         <div style={{ fontWeight: 700 }}>Upload APK manually</div>
-        <input className="input" type="file" name="file" accept=".apk,application/vnd.android.package-archive" required />
-        <div style={{ display: "grid", gap: "0.75rem", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))" }}>
+        <select
+          className="input"
+          value={appKind}
+          onChange={(e) => setAppKind(e.target.value as ApkKind)}
+        >
+          <option value="player">Player app</option>
+          <option value="manager">Management app</option>
+        </select>
+        <input
+          className="input"
+          type="file"
+          name="file"
+          accept=".apk,application/vnd.android.package-archive"
+          required
+        />
+        <div
+          style={{
+            display: "grid",
+            gap: "0.75rem",
+            gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))",
+          }}
+        >
           <input
             className="input"
             value={versionName}
@@ -263,7 +318,7 @@ export default function DownloadsPage() {
           placeholder="Release notes (optional)"
         />
         <button className="btn btn-primary" type="submit" disabled={busy} style={{ justifySelf: "start" }}>
-          {busy ? "Uploading…" : "Publish update"}
+          {busy ? "Uploading…" : `Publish ${kindLabel(appKind)}`}
         </button>
       </form>
 
@@ -294,7 +349,7 @@ export default function DownloadsPage() {
           >
             <div>
               <div style={{ fontWeight: 700 }}>
-                v{release.versionName}{" "}
+                {kindLabel(release.appKind)} · v{release.versionName}{" "}
                 <span style={{ color: "var(--muted)", fontWeight: 500 }}>
                   · code {release.versionCode}
                   {release.isLatest ? " · latest" : ""}

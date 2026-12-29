@@ -2,6 +2,7 @@ package com.signcast.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,7 +10,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -46,6 +49,7 @@ fun PairingScreen(
     onPair: (String) -> Unit,
     onUnpair: () -> Unit,
     onStopPlaying: (() -> Unit)? = null,
+    onCheckServer: (() -> Unit)? = null,
     onCheckUpdate: (() -> Unit)? = null,
     onInstallUpdate: (() -> Unit)? = null,
 ) {
@@ -152,9 +156,33 @@ fun PairingScreen(
 
             if (host.isNotBlank()) {
                 Text(
-                    text = "Connecting to ${ServerEndpoint(host, port, useHttps).toUrl()}",
+                    text = ServerEndpoint(host, port, useHttps).toUrl(),
                     color = Muted,
                     fontSize = 13.sp,
+                )
+            }
+
+            ConnectionStatusRow(
+                checking = state.serverChecking,
+                reachable = state.serverReachable,
+                pairedConnected = state.deviceToken != null && state.connected,
+                hasHost = host.isNotBlank(),
+            )
+            Button(
+                onClick = {
+                    publishEndpoint()
+                    onCheckServer?.invoke()
+                },
+                enabled = host.isNotBlank() && !state.serverChecking,
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF1B3350),
+                    contentColor = Color.White,
+                ),
+            ) {
+                Text(
+                    text = if (state.serverChecking) "Checking server…" else "Check connection",
+                    fontWeight = FontWeight.Bold,
                 )
             }
 
@@ -163,17 +191,29 @@ fun PairingScreen(
                     value = code,
                     onValueChange = { code = it.uppercase().take(8) },
                     label = { Text("Pairing code") },
+                    enabled = state.serverReachable,
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                     modifier = Modifier.fillMaxWidth(),
                     colors = fieldColors(),
                 )
+                if (!state.serverReachable) {
+                    Text(
+                        text = "Connect to the server first, then enter the pairing code",
+                        color = Color(0xFFFFB4B4),
+                        fontSize = 13.sp,
+                    )
+                }
                 Button(
                     onClick = {
                         publishEndpoint()
                         onPair(code)
                     },
-                    enabled = code.length >= 4 && host.isNotBlank() && port.isNotBlank() && !state.pairing,
+                    enabled = state.serverReachable &&
+                        code.length >= 4 &&
+                        host.isNotBlank() &&
+                        port.isNotBlank() &&
+                        !state.pairing,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
                 ) {
@@ -275,6 +315,34 @@ fun PairingScreen(
                 Text(it, color = Color(0xFFFFB4B4))
             }
         }
+    }
+}
+
+@Composable
+private fun ConnectionStatusRow(
+    checking: Boolean,
+    reachable: Boolean,
+    pairedConnected: Boolean,
+    hasHost: Boolean,
+) {
+    val (label, color) = when {
+        !hasHost -> "Enter server IP and port" to Muted
+        checking -> "Checking server…" to Color(0xFFE0B12A)
+        pairedConnected -> "Connected to server" to Color(0xFF3ECF8E)
+        reachable -> "Connected to server" to Color(0xFF3ECF8E)
+        else -> "Not connected to server" to Color(0xFFFF8A8A)
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(10.dp)
+                .background(color, CircleShape),
+        )
+        Text(label, color = color, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
     }
 }
 

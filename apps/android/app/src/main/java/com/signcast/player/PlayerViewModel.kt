@@ -3,6 +3,8 @@ package com.signcast.player
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -24,6 +26,8 @@ data class UiState(
     val readyItems: List<PlaylistItem> = emptyList(),
     val stopped: Boolean = false,
     val connected: Boolean = false,
+    val serverReachable: Boolean = false,
+    val serverChecking: Boolean = false,
     val availableUpdate: ApkUpdate? = null,
     val updateChecking: Boolean = false,
     val updateBusy: Boolean = false,
@@ -42,6 +46,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     private var connection: PlayerConnection? = null
     private var connectedKey: String? = null
+    private var reachabilityJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -57,6 +62,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     deviceToken = token,
                     screenName = name,
                 )
+                scheduleServerReachabilityCheck(endpoint)
                 checkForUpdate(url)
                 if (token != null) {
                     val key = "$url|$token"
@@ -69,8 +75,41 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     connectedKey = null
                     connection?.stop()
                     connection = null
+                    _state.value = _state.value.copy(connected = false)
                 }
             }
+        }
+    }
+
+    fun checkServerConnection() {
+        val endpoint = ServerEndpoint(
+            host = _state.value.serverHost,
+            port = _state.value.serverPort,
+            useHttps = _state.value.useHttps,
+        )
+        scheduleServerReachabilityCheck(endpoint, immediate = true)
+    }
+
+    private fun scheduleServerReachabilityCheck(
+        endpoint: ServerEndpoint,
+        immediate: Boolean = false,
+    ) {
+        reachabilityJob?.cancel()
+        if (endpoint.host.isBlank()) {
+            _state.value = _state.value.copy(
+                serverReachable = false,
+                serverChecking = false,
+            )
+            return
+        }
+        reachabilityJob = viewModelScope.launch {
+            if (!immediate) delay(450)
+            _state.value = _state.value.copy(serverChecking = true)
+            val ok = runCatching { repo.ping(endpoint.toUrl()) }.getOrDefault(false)
+            _state.value = _state.value.copy(
+                serverReachable = ok,
+                serverChecking = false,
+            )
         }
     }
 
@@ -225,6 +264,11 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pair(code: String) {
         viewModelScope.launch {
+            if (!_state.value.serverReachable) {
+                _state.value = _state.value.copy(error = "Connect to the server before pairing")
+                checkServerConnection()
+                return@launch
+            }
             _state.value = _state.value.copy(pairing = true, error = null)
             runCatching {
                 val endpoint = ServerEndpoint(
@@ -237,7 +281,10 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 val result = repo.pair(url, code, android.os.Build.MODEL)
                 prefs.savePairing(result.deviceToken, result.name)
             }.onFailure {
-                _state.value = _state.value.copy(error = it.message ?: "Pairing failed")
+                _state.value = _state.value.copy(
+                    error = it.message ?: "Pairing failed",
+                    serverReachable = false,
+                )
             }
             _state.value = _state.value.copy(pairing = false)
         }
@@ -259,6 +306,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 connected = false,
                 status = "Unpaired",
             )
+            checkServerConnection()
         }
     }
 

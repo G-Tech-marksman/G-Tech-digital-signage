@@ -19,7 +19,10 @@ export async function POST(req: Request, { params }: Params) {
   if (!release) return error("Not found", 404);
 
   await prisma.$transaction([
-    prisma.apkRelease.updateMany({ data: { isLatest: false } }),
+    prisma.apkRelease.updateMany({
+      where: { appKind: release.appKind },
+      data: { isLatest: false },
+    }),
     prisma.apkRelease.update({ where: { id }, data: { isLatest: true } }),
   ]);
 
@@ -43,7 +46,10 @@ export async function DELETE(_req: Request, { params }: Params) {
   }
 
   if (release.isLatest) {
-    const next = await prisma.apkRelease.findFirst({ orderBy: { versionCode: "desc" } });
+    const next = await prisma.apkRelease.findFirst({
+      where: { appKind: release.appKind },
+      orderBy: { versionCode: "desc" },
+    });
     if (next) {
       await prisma.apkRelease.update({ where: { id: next.id }, data: { isLatest: true } });
     }

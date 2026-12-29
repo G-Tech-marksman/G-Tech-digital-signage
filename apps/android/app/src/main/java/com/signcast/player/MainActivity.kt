@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
                                 vm.stopPlayback()
                                 showSettings = false
                             },
+                            onCheckServer = vm::checkServerConnection,
                             onCheckUpdate = { vm.checkForUpdate(manual = true) },
                             onInstallUpdate = vm::installAvailableUpdate,
                         )
@@ -142,6 +143,7 @@ class MainActivity : ComponentActivity() {
                             onPair = vm::pair,
                             onUnpair = vm::unpair,
                             onStopPlaying = vm::stopPlayback,
+                            onCheckServer = vm::checkServerConnection,
                             onCheckUpdate = { vm.checkForUpdate(manual = true) },
                             onInstallUpdate = vm::installAvailableUpdate,
                         )

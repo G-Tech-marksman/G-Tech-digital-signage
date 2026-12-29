@@ -11,9 +11,29 @@ import java.util.concurrent.TimeUnit
 
 class SignageRepository {
     private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
+        .connectTimeout(8, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
+        .callTimeout(15, TimeUnit.SECONDS)
         .build()
+
+    /** Returns true when the signage server responds (any HTTP status under network success). */
+    suspend fun ping(serverUrl: String): Boolean =
+        withContext(Dispatchers.IO) {
+            val base = serverUrl.trimEnd('/')
+            if (base.isBlank() || base.contains("://:")) return@withContext false
+            val urls = listOf("$base/api/branding", "$base/login", base)
+            for (url in urls) {
+                val ok = runCatching {
+                    val req = Request.Builder().url(url).get().header("Accept", "*/*").build()
+                    client.newCall(req).execute().use { resp ->
+                        // Any HTTP response means the host is reachable
+                        resp.code in 100..599
+                    }
+                }.getOrDefault(false)
+                if (ok) return@withContext true
+            }
+            false
+        }
 
     suspend fun pair(serverUrl: String, code: String, deviceName: String): PairResult =
         withContext(Dispatchers.IO) {

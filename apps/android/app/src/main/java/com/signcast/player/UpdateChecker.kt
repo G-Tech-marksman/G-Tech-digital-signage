@@ -32,7 +32,7 @@ class UpdateChecker {
             val base = serverUrl.trimEnd('/')
             if (base.isBlank()) return@withContext null
             val req = Request.Builder()
-                .url("$base/api/apk/latest")
+                .url("$base/api/apk/latest?kind=player")
                 .get()
                 .build()
             client.newCall(req).execute().use { resp ->

@@ -4,6 +4,13 @@ import path from "path";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, json, error } from "@/lib/api";
 import { apkRoot, publicBaseUrl } from "@/lib/config";
+import {
+  apkKindLabel,
+  detectApkKindFromFilename,
+  normalizeApkKind,
+  parseVersionFromAsset,
+  type ApkKind,
+} from "@/lib/apk";
 
 type GhAsset = {
   name: string;
@@ -19,19 +26,105 @@ type GhRelease = {
   assets: GhAsset[];
 };
 
-function parseVersion(tag: string, name: string) {
-  const fromTag = tag.match(/(\d+(?:\.\d+)*)/);
-  const versionName = fromTag?.[1] || name.replace(/[^\d.]/g, "") || "1.0.0";
-  const parts = versionName.split(".").map((n) => Number(n) || 0);
-  const versionCode =
-    (parts[0] || 0) * 10000 + (parts[1] || 0) * 100 + (parts[2] || 0) || 1;
-  return { versionName, versionCode };
+async function syncAsset(
+  asset: GhAsset,
+  appKind: ApkKind,
+  release: GhRelease,
+  token: string
+) {
+  const { versionName, versionCode } = parseVersionFromAsset(
+    asset.name,
+    release.tag_name,
+    release.name
+  );
+
+  const existing = await prisma.apkRelease.findUnique({
+    where: { appKind_versionCode: { appKind, versionCode } },
+  });
+  if (existing?.isLatest && existing.sizeBytes === asset.size) {
+    return {
+      synced: false as const,
+      appKind,
+      message: `${apkKindLabel(appKind)} already on latest v${versionName}`,
+      release: {
+        ...existing,
+        appKind,
+        downloadUrl: `${publicBaseUrl()}/api/apk/${existing.id}/download`,
+      },
+    };
+  }
+
+  const apkRes = await fetch(asset.browser_download_url, {
+    headers: token
+      ? { Authorization: `Bearer ${token}`, Accept: "application/octet-stream" }
+      : { Accept: "application/octet-stream" },
+    redirect: "follow",
+  });
+  if (!apkRes.ok) {
+    throw new Error(`Failed to download ${asset.name} from GitHub (${apkRes.status})`);
+  }
+
+  const buffer = Buffer.from(await apkRes.arrayBuffer());
+  const root = apkRoot();
+  await fs.mkdir(root, { recursive: true });
+  const storedName = `${appKind}-${versionCode}-${randomUUID()}.apk`;
+  await fs.writeFile(path.join(root, storedName), buffer);
+
+  const saved = await prisma.$transaction(async (tx) => {
+    await tx.apkRelease.updateMany({ where: { appKind }, data: { isLatest: false } });
+    if (existing) {
+      return tx.apkRelease.update({
+        where: { id: existing.id },
+        data: {
+          versionName,
+          filename: asset.name,
+          storedName,
+          sizeBytes: buffer.length,
+          notes: (release.body || "").slice(0, 2000),
+          isLatest: true,
+        },
+      });
+    }
+    return tx.apkRelease.create({
+      data: {
+        appKind,
+        versionName,
+        versionCode,
+        filename: asset.name,
+        storedName,
+        sizeBytes: buffer.length,
+        notes: (release.body || `Synced from GitHub ${release.tag_name}`).slice(0, 2000),
+        isLatest: true,
+      },
+    });
+  });
+
+  return {
+    synced: true as const,
+    appKind,
+    message: `Synced ${apkKindLabel(appKind)} v${versionName}`,
+    release: {
+      ...saved,
+      appKind,
+      downloadUrl: `${publicBaseUrl()}/api/apk/${saved.id}/download`,
+    },
+  };
 }
 
-export async function POST() {
+export async function POST(req: Request) {
   const { user, response } = await requireAdmin();
   if (response) return response;
   if (user!.role !== "admin") return error("Only admins can sync APKs", 403);
+
+  const wantedKind = (() => {
+    try {
+      const urlKind = new URL(req.url).searchParams.get("kind");
+      if (urlKind) return normalizeApkKind(urlKind);
+    } catch {
+      // ignore
+    }
+    return null;
+  })();
 
   const repo =
     process.env.SIGNAGE_GIT_URL?.replace(/\.git$/, "").replace(
@@ -57,71 +150,40 @@ export async function POST() {
   }
 
   const release = (await latestRes.json()) as GhRelease;
-  const asset = release.assets.find((a) => a.name.toLowerCase().endsWith(".apk"));
-  if (!asset) return error("Latest GitHub release has no .apk asset", 404);
+  const apkAssets = release.assets.filter((a) => a.name.toLowerCase().endsWith(".apk"));
+  if (!apkAssets.length) return error("Latest GitHub release has no .apk asset", 404);
 
-  const { versionName, versionCode } = parseVersion(release.tag_name, release.name);
-
-  const existing = await prisma.apkRelease.findUnique({ where: { versionCode } });
-  if (existing?.isLatest) {
-    return json({
-      synced: false,
-      message: `Already on latest v${versionName}`,
-      release: {
-        ...existing,
-        downloadUrl: `${publicBaseUrl()}/api/apk/${existing.id}/download`,
-      },
-    });
+  const byKind = new Map<ApkKind, GhAsset>();
+  for (const asset of apkAssets) {
+    const kind = detectApkKindFromFilename(asset.name);
+    if (!kind) continue;
+    if (wantedKind && kind !== wantedKind) continue;
+    // Prefer more specific manager names; first player otherwise
+    if (!byKind.has(kind)) byKind.set(kind, asset);
   }
 
-  const apkRes = await fetch(asset.browser_download_url, {
-    headers: token
-      ? { Authorization: `Bearer ${token}`, Accept: "application/octet-stream" }
-      : { Accept: "application/octet-stream" },
-    redirect: "follow",
-  });
-  if (!apkRes.ok) return error(`Failed to download APK from GitHub (${apkRes.status})`, 502);
+  if (!byKind.size) {
+    return error(
+      wantedKind
+        ? `No ${apkKindLabel(wantedKind)} APK asset found in the latest GitHub release`
+        : "No recognizable player/manager APK assets in the latest GitHub release",
+      404
+    );
+  }
 
-  const buffer = Buffer.from(await apkRes.arrayBuffer());
-  const root = apkRoot();
-  await fs.mkdir(root, { recursive: true });
-  const storedName = `${versionCode}-${randomUUID()}.apk`;
-  await fs.writeFile(path.join(root, storedName), buffer);
-
-  const saved = await prisma.$transaction(async (tx) => {
-    await tx.apkRelease.updateMany({ data: { isLatest: false } });
-    if (existing) {
-      return tx.apkRelease.update({
-        where: { id: existing.id },
-        data: {
-          versionName,
-          filename: asset.name,
-          storedName,
-          sizeBytes: buffer.length,
-          notes: (release.body || "").slice(0, 2000),
-          isLatest: true,
-        },
-      });
+  try {
+    const results = [];
+    for (const [kind, asset] of byKind) {
+      results.push(await syncAsset(asset, kind, release, token));
     }
-    return tx.apkRelease.create({
-      data: {
-        versionName,
-        versionCode,
-        filename: asset.name,
-        storedName,
-        sizeBytes: buffer.length,
-        notes: (release.body || `Synced from GitHub ${release.tag_name}`).slice(0, 2000),
-        isLatest: true,
-      },
+    const syncedAny = results.some((r) => r.synced);
+    return json({
+      synced: syncedAny,
+      message: results.map((r) => r.message).join(" · "),
+      results,
+      release: results.find((r) => r.appKind === "player")?.release || results[0]?.release,
     });
-  });
-
-  return json({
-    synced: true,
-    message: `Synced v${versionName} from GitHub`,
-    release: {
-      ...saved,
-      downloadUrl: `${publicBaseUrl()}/api/apk/${saved.id}/download`,
-    },
-  });
+  } catch (err) {
+    return error(err instanceof Error ? err.message : "GitHub sync failed", 502);
+  }
 }
