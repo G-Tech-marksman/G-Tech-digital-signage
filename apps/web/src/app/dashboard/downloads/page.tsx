@@ -26,7 +26,7 @@ function formatBytes(n: number) {
 
 function kindLabel(kind: ApkKind) {
   if (kind === "manager") return "Management app";
-  if (kind === "t982") return "Player app (T982 board)";
+  if (kind === "t982") return "Player app (T982 — Android 11–14 only)";
   return "Player app";
 }
 
@@ -272,7 +272,10 @@ export default function DownloadsPage() {
       </div>
 
       <LatestCard title="Latest player app" release={latestPlayer} />
-      <LatestCard title="Latest T982 player (Android 11–14)" release={latestT982} />
+      <LatestCard
+        title="Latest T982 player — Android 11 to 14 versions only"
+        release={latestT982}
+      />
       <LatestCard title="Latest management app" release={latestManager} />
 
       <form className="panel" onSubmit={onUpload} style={{ padding: "1.1rem", display: "grid", gap: "0.75rem" }}>

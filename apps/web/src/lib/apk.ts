@@ -9,7 +9,7 @@ export function normalizeApkKind(value: unknown): ApkKind {
 
 export function apkKindLabel(kind: ApkKind) {
   if (kind === "manager") return "Management app";
-  if (kind === "t982") return "Player app (T982 board)";
+  if (kind === "t982") return "Player app (T982 — Android 11–14 only)";
   return "Player app";
 }
 

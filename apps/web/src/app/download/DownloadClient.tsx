@@ -130,7 +130,7 @@ export function DownloadClient(props: Props) {
       />
       <ApkCard
         title="Player app (T982)"
-        subtitle="Amlogic T982 signage boards (Android 11–14)"
+        subtitle="This APK is for Android 11 to 14 versions only (Amlogic T982 boards)"
         apk={props.t982}
         pageUrl={props.pageUrl}
       />
