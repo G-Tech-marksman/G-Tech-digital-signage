@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
-type ApkKind = "player" | "manager";
+type ApkKind = "player" | "t982" | "manager";
 
 type ApkRelease = {
   id: string;
@@ -25,7 +25,9 @@ function formatBytes(n: number) {
 }
 
 function kindLabel(kind: ApkKind) {
-  return kind === "manager" ? "Management app" : "Player app";
+  if (kind === "manager") return "Management app";
+  if (kind === "t982") return "Player app (T982 board)";
+  return "Player app";
 }
 
 export default function DownloadsPage() {
@@ -123,6 +125,9 @@ export default function DownloadsPage() {
   const latestPlayer =
     releases.find((r) => r.appKind === "player" && r.isLatest) ||
     releases.find((r) => r.appKind === "player");
+  const latestT982 =
+    releases.find((r) => r.appKind === "t982" && r.isLatest) ||
+    releases.find((r) => r.appKind === "t982");
   const latestManager =
     releases.find((r) => r.appKind === "manager" && r.isLatest) ||
     releases.find((r) => r.appKind === "manager");
@@ -267,6 +272,7 @@ export default function DownloadsPage() {
       </div>
 
       <LatestCard title="Latest player app" release={latestPlayer} />
+      <LatestCard title="Latest T982 player (Android 11–14)" release={latestT982} />
       <LatestCard title="Latest management app" release={latestManager} />
 
       <form className="panel" onSubmit={onUpload} style={{ padding: "1.1rem", display: "grid", gap: "0.75rem" }}>
@@ -277,6 +283,7 @@ export default function DownloadsPage() {
           onChange={(e) => setAppKind(e.target.value as ApkKind)}
         >
           <option value="player">Player app</option>
+          <option value="t982">Player app (T982 board)</option>
           <option value="manager">Management app</option>
         </select>
         <input

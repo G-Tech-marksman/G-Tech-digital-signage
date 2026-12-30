@@ -75,7 +75,7 @@ export async function GET() {
   if (!byKind.size) return error("Latest GitHub release has no .apk asset", 404);
 
   const apps = [];
-  for (const kind of ["player", "manager"] as ApkKind[]) {
+  for (const kind of ["player", "t982", "manager"] as ApkKind[]) {
     const asset = byKind.get(kind);
     const local =
       (await prisma.apkRelease.findFirst({ where: { appKind: kind, isLatest: true } })) ||
@@ -107,7 +107,9 @@ export async function GET() {
     const { versionName, versionCode } = parseVersionFromAsset(
       asset.name,
       release.tag_name,
-      release.name
+      release.name,
+      release.body || "",
+      kind
     );
     const updateAvailable = !local || versionCode > local.versionCode || !local.isLatest;
     apps.push({

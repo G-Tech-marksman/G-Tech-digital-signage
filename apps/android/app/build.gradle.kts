@@ -12,9 +12,30 @@ android {
         applicationId = "com.signcast.player"
         minSdk = 31
         targetSdk = 35
-        versionCode = 17
-        versionName = "1.0.16"
+        versionCode = 18
+        versionName = "1.0.17"
         buildConfigField("String", "DEFAULT_SERVER_URL", "\"\"")
+        buildConfigField("String", "APK_KIND", "\"player\"")
+    }
+
+    flavorDimensions += "board"
+    productFlavors {
+        create("standard") {
+            dimension = "board"
+            // Default player for modern devices (Android 12+)
+            buildConfigField("String", "APK_KIND", "\"player\"")
+        }
+        create("t982") {
+            dimension = "board"
+            // Amlogic T982 boards: Android 11 (API 30) through Android 14 (API 34)
+            applicationIdSuffix = ".t982"
+            minSdk = 30
+            targetSdk = 34
+            buildConfigField("String", "APK_KIND", "\"t982\"")
+            ndk {
+                abiFilters += listOf("armeabi-v7a", "arm64-v8a")
+            }
+        }
     }
 
     signingConfigs {

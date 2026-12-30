@@ -1,20 +1,28 @@
-export const APK_KINDS = ["player", "manager"] as const;
+export const APK_KINDS = ["player", "t982", "manager"] as const;
 export type ApkKind = (typeof APK_KINDS)[number];
 
 export function normalizeApkKind(value: unknown): ApkKind {
-  return value === "manager" ? "manager" : "player";
+  if (value === "manager") return "manager";
+  if (value === "t982") return "t982";
+  return "player";
 }
 
 export function apkKindLabel(kind: ApkKind) {
-  return kind === "manager" ? "Management app" : "Player app";
+  if (kind === "manager") return "Management app";
+  if (kind === "t982") return "Player app (T982 board)";
+  return "Player app";
 }
 
-/** Classify a GitHub release asset filename into player / manager. */
+/** Classify a GitHub release asset filename into player / t982 / manager. */
 export function detectApkKindFromFilename(filename: string): ApkKind | null {
   const name = filename.toLowerCase();
   if (!name.endsWith(".apk")) return null;
   if (name.includes("manager") || name.includes("management") || name.includes("admin")) {
     return "manager";
+  }
+  // Dedicated Amlogic T982 build (must run before generic player match)
+  if (name.includes("t982")) {
+    return "t982";
   }
   if (name.includes("signage") || name.includes("player") || name.includes("altera")) {
     return "player";
@@ -24,7 +32,8 @@ export function detectApkKindFromFilename(filename: string): ApkKind | null {
 
 /**
  * Prefer the real Android versionCode from the release notes
- * ("Player: v1.0.11 (code 12)") so in-app updaters match BuildConfig.VERSION_CODE.
+ * ("Player: v1.0.11 (code 12)" / "T982: v1.0.17 (code 18)") so in-app
+ * updaters match BuildConfig.VERSION_CODE.
  * Fall back to a derived code from the semver string.
  */
 export function parseVersionFromAsset(
@@ -41,7 +50,8 @@ export function parseVersionFromAsset(
   const versionName =
     fromFile?.[1] || fromTag?.[1] || releaseName.replace(/[^\d.]/g, "") || "1.0.0";
 
-  const kindLabel = appKind === "manager" ? "Manager" : "Player";
+  const kindLabel =
+    appKind === "manager" ? "Manager" : appKind === "t982" ? "T982" : "Player";
   const fromNotes =
     releaseBody.match(
       new RegExp(`${kindLabel}:\\s*v?[\\d.]+\\s*\\(code\\s*(\\d+)\\)`, "i")

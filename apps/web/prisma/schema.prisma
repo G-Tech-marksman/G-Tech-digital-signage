@@ -96,7 +96,7 @@ model PlaylistItem {
 
 model ApkRelease {
   id          String   @id @default(cuid())
-  appKind     String   @default("player") // player | manager
+  appKind     String   @default("player") // player | t982 | manager
   versionName String
   versionCode Int
   filename    String

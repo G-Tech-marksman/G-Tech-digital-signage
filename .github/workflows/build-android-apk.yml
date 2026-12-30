@@ -66,20 +66,20 @@ jobs:
         run: |
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
-          ./gradlew :app:assembleRelease :management:assembleRelease --no-daemon --stacktrace
+          ./gradlew :app:assembleStandardRelease :app:assembleT982Release :management:assembleRelease --no-daemon --stacktrace
           APKSIGNER=$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort | tail -n 1)
           if [ -z "$APKSIGNER" ]; then
             echo "apksigner not found"
             exit 1
           fi
-          # Verify both APKs are signed (stable release key — not ephemeral debug)
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/release/app-release.apk | tee /tmp/player-certs.txt
-          "$APKSIGNER" verify --print-certs management/build/outputs/apk/release/management-release.apk | tee /tmp/manager-certs.txt
-          # apksigner prints "V2 Signer" / "Signer" depending on build-tools version
-          grep -Eiq "Signer|certificate DN" /tmp/player-certs.txt
-          grep -Eiq "Signer|certificate DN" /tmp/manager-certs.txt
-          grep -Fq "CN=Altera Corp Digital Signage" /tmp/player-certs.txt
-          grep -Fq "CN=Altera Corp Digital Signage" /tmp/manager-certs.txt
+          PLAYER_APK=app/build/outputs/apk/standard/release/app-standard-release.apk
+          T982_APK=app/build/outputs/apk/t982/release/app-t982-release.apk
+          MANAGER_APK=management/build/outputs/apk/release/management-release.apk
+          for apk in "$PLAYER_APK" "$T982_APK" "$MANAGER_APK"; do
+            "$APKSIGNER" verify --print-certs "$apk" | tee "/tmp/$(basename "$apk").certs.txt"
+            grep -Eiq "Signer|certificate DN" "/tmp/$(basename "$apk").certs.txt"
+            grep -Fq "CN=Altera Corp Digital Signage" "/tmp/$(basename "$apk").certs.txt"
+          done
 
       - name: Read version
         id: ver
@@ -97,8 +97,10 @@ jobs:
       - name: Prepare APK artifacts
         run: |
           mkdir -p dist
-          cp apps/android/app/build/outputs/apk/release/app-release.apk \
+          cp apps/android/app/build/outputs/apk/standard/release/app-standard-release.apk \
             "dist/Altera-Corp-Digital-Signage-v${{ steps.ver.outputs.name }}.apk"
+          cp apps/android/app/build/outputs/apk/t982/release/app-t982-release.apk \
+            "dist/Altera-Corp-Digital-Signage-T982-v${{ steps.ver.outputs.name }}.apk"
           cp apps/android/management/build/outputs/apk/release/management-release.apk \
             "dist/Altera-Signage-Manager-v${{ steps.ver.outputs.mname }}.apk"
           ls -lh dist
@@ -117,7 +119,10 @@ jobs:
           body: |
             Altera Corp Digital Signage Android builds (signed release)
             - Player: v${{ steps.ver.outputs.name }} (code ${{ steps.ver.outputs.code }})
+            - T982: v${{ steps.ver.outputs.name }} (code ${{ steps.ver.outputs.code }}) — Amlogic T982 boards (Android 11–14)
             - Manager: v${{ steps.ver.outputs.mname }} (code ${{ steps.ver.outputs.mcode }})
+
+            Install **T982** APK on Amlogic T982 signage boards (Android 11–14). Use the standard Player APK on other devices.
 
             Signed with the stable Altera upload key so later updates install over this build.
             If you still have an older debug-signed APK, uninstall it once, then install this release.

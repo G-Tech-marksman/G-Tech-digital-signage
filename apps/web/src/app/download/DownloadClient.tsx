@@ -13,6 +13,7 @@ type ApkInfo = {
 type Props = {
   pageUrl: string;
   player: ApkInfo | null;
+  t982: ApkInfo | null;
   manager: ApkInfo | null;
 };
 
@@ -125,6 +126,12 @@ export function DownloadClient(props: Props) {
         title="Player app"
         subtitle="For screens and TV sticks"
         apk={props.player}
+        pageUrl={props.pageUrl}
+      />
+      <ApkCard
+        title="Player app (T982)"
+        subtitle="Amlogic T982 signage boards (Android 11–14)"
+        apk={props.t982}
         pageUrl={props.pageUrl}
       />
       <ApkCard
