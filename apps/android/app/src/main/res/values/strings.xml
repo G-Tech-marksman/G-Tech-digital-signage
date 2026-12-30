@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Altera Corp Digital Signage</string>
+    <string name="boot_notification_channel">Player startup</string>
+    <string name="boot_notification_channel_desc">Shown briefly while the player restores after reboot</string>
+    <string name="boot_notification_title">Altera Signage</string>
+    <string name="boot_notification_text">Restoring playback…</string>
 </resources>
+

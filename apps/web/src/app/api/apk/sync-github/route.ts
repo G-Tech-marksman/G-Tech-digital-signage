@@ -145,6 +145,20 @@ export async function POST(req: Request) {
   const latestRes = await fetch(`${apiBase}/releases/latest`, { headers });
   if (!latestRes.ok) {
     const text = await latestRes.text();
+    if (latestRes.status === 403 && /rate limit/i.test(text)) {
+      return error(
+        token
+          ? `GitHub API rate limit exceeded (403). Token may be invalid or exhausted — check GITHUB_TOKEN on the server.`
+          : `GitHub API rate limit exceeded (403). Set GITHUB_TOKEN on the server (authenticated requests get a higher limit).`,
+        403
+      );
+    }
+    if (!token && (latestRes.status === 401 || latestRes.status === 403)) {
+      return error(
+        `GitHub request failed (${latestRes.status}). Set GITHUB_TOKEN on the server.`,
+        latestRes.status
+      );
+    }
     return error(
       `GitHub release not found (${latestRes.status}). Build/publish an APK release first. ${text.slice(0, 180)}`,
       404

@@ -1,11 +1,17 @@
 package com.signcast.player
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -44,11 +51,19 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : ComponentActivity() {
     private val vm: PlayerViewModel by viewModels()
 
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* FGS still runs; permission only affects notification visibility on 13+ */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUi()
+        maybeRequestNotificationPermission()
+        handleBootLaunch(intent)
+        // Activity owns the UI; boot FGS can drop its temporary notification.
+        PlayerBootService.stop(this)
 
         setContent {
             val state by vm.state.collectAsState()
@@ -109,6 +124,7 @@ class MainActivity : ComponentActivity() {
                                 Text(state.status, color = Color(0x88FFFFFF))
                             }
                         } else {
+                            // Offline: open settings without clearing the cached playlist.
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -116,10 +132,7 @@ class MainActivity : ComponentActivity() {
                                     .size(28.dp)
                                     .clip(CircleShape)
                                     .background(Color(0x66000000))
-                                    .clickable {
-                                        vm.stopPlayback()
-                                        showSettings = true
-                                    },
+                                    .clickable { showSettings = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -178,6 +191,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         if (!state.connected) {
+                            // Offline with no ready items yet: open settings; do not wipe cache.
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -185,10 +199,7 @@ class MainActivity : ComponentActivity() {
                                     .size(28.dp)
                                     .clip(CircleShape)
                                     .background(Color(0x66000000))
-                                    .clickable {
-                                        vm.stopPlayback()
-                                        showSettings = true
-                                    },
+                                    .clickable { showSettings = true },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -218,6 +229,29 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleBootLaunch(intent)
+    }
+
+    private fun handleBootLaunch(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_FROM_BOOT, false) != true) return
+        // ViewModel init already restores cache + reconnects when paired; nudge resume if needed.
+        vm.onBootOrColdStartResume()
+    }
+
+    private fun maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.POST_NOTIFICATIONS,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     private fun hideSystemUi() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).let { controller ->
@@ -230,5 +264,15 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hideSystemUi()
+    }
+
+    companion object {
+        const val EXTRA_FROM_BOOT = "from_boot"
+
+        fun bootLaunchIntent(context: Context): Intent =
+            Intent(context, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(EXTRA_FROM_BOOT, true)
+            }
     }
 }

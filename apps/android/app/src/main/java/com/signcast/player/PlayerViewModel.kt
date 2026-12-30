@@ -71,8 +71,9 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                     val key = "$url|$token"
                     if (connectedKey != key) {
                         connectedKey = key
-                        restartConnection(url, token)
+                        // Restore cached playlist first so playback continues while WS connects.
                         maybeLoadCachedPlaylist()
+                        restartConnection(url, token)
                     }
                 } else {
                     connectedKey = null
@@ -201,16 +202,21 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun maybeLoadCachedPlaylist() {
+        if (_state.value.stopped) return
         val json = prefs.lastPlaylistJson.first() ?: return
         runCatching {
             val payload = parsePlaylist(JSONObject(json), _state.value.serverUrl)
-            val ready = cache.ensureAll(payload.items)
+            // Offline-safe: only use files already on disk (no network download).
+            val ready = cache.ensureAll(payload.items, allowDownload = false)
+            if (ready.isEmpty()) return@runCatching
             applyingRevision = payload.revision
             _state.value = _state.value.copy(
                 playlist = payload,
                 readyItems = ready,
                 orientation = payload.orientation,
-                status = if (ready.isEmpty()) "Waiting for content" else "Playing",
+                stopped = false,
+                status = if (_state.value.connected) "Playing" else "Playing (offline cache)",
+                error = null,
             )
         }
     }
@@ -247,19 +253,42 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 orientation = payload.orientation,
                 stopped = false,
             )
-            val ready = runCatching { cache.ensureAll(payload.items) }
+            val ready = runCatching { cache.ensureAll(payload.items, allowDownload = true) }
                 .onFailure {
-                    _state.value = _state.value.copy(
-                        status = "Download error",
-                        error = it.message,
-                    )
+                    // Keep currently playing cache if a download fails mid-update.
+                    val fallback = cache.cachedOnly(payload.items).ifEmpty { _state.value.readyItems }
+                    if (fallback.isNotEmpty()) {
+                        _state.value = _state.value.copy(
+                            readyItems = fallback,
+                            orientation = payload.orientation,
+                            stopped = false,
+                            status = "Playing (cached)",
+                            error = it.message,
+                        )
+                    } else {
+                        _state.value = _state.value.copy(
+                            status = "Download error",
+                            error = it.message,
+                        )
+                    }
                 }
                 .getOrNull() ?: return@launch
+            if (ready.isEmpty()) {
+                val fallback = _state.value.readyItems
+                _state.value = _state.value.copy(
+                    readyItems = fallback,
+                    orientation = payload.orientation,
+                    stopped = false,
+                    status = if (fallback.isNotEmpty()) "Playing (cached)" else "Waiting for content",
+                    error = null,
+                )
+                return@launch
+            }
             _state.value = _state.value.copy(
                 readyItems = ready,
                 orientation = payload.orientation,
                 stopped = false,
-                status = if (ready.isEmpty()) "Waiting for content" else "Playing",
+                status = "Playing",
                 error = null,
             )
         }
@@ -298,12 +327,36 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         connection = PlayerConnection(
             scope = viewModelScope,
             onStatus = { status ->
-                _state.value = _state.value.copy(status = status)
+                val playingCached = _state.value.readyItems.isNotEmpty() && !_state.value.stopped
+                // Keep playback status meaningful while reconnecting in the background.
+                val nextStatus = when {
+                    playingCached && (
+                        status.startsWith("Connecting") ||
+                            status.startsWith("Reconnecting") ||
+                            status == "Disconnected"
+                        ) -> "Playing (offline cache)"
+                    else -> status
+                }
+                _state.value = _state.value.copy(status = nextStatus)
             },
             onPlaylist = { json -> applyPlaylistJson(json) },
             onStop = { stopPlayback() },
             onConnectedChanged = { connected ->
-                _state.value = _state.value.copy(connected = connected)
+                val cur = _state.value
+                _state.value = cur.copy(
+                    connected = connected,
+                    status = when {
+                        !connected && cur.readyItems.isNotEmpty() && !cur.stopped ->
+                            "Playing (offline cache)"
+                        connected && cur.readyItems.isNotEmpty() && !cur.stopped &&
+                            cur.status.contains("offline", ignoreCase = true) ->
+                            "Playing"
+                        else -> cur.status
+                    },
+                )
+                if (!connected && cur.readyItems.isEmpty() && !cur.stopped) {
+                    viewModelScope.launch { maybeLoadCachedPlaylist() }
+                }
             },
         ).also { it.start(serverUrl, token) }
         startPlaylistPolling(serverUrl, token)
@@ -323,7 +376,31 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** Resume after a local stop: clear stopped flag and reload playlist from the server. */
+    /**
+     * After reboot / cold start: play from disk cache immediately (no user tap), then keep
+     * reconnecting via the existing WebSocket + poll loop. Does not clear cache.
+     */
+    fun onBootOrColdStartResume() {
+        viewModelScope.launch {
+            val token = _state.value.deviceToken ?: return@launch
+            _state.value = _state.value.copy(stopped = false, error = null)
+            if (_state.value.readyItems.isEmpty()) {
+                maybeLoadCachedPlaylist()
+            }
+            val url = _state.value.serverUrl
+            if (url.isBlank()) return@launch
+            val key = "$url|$token"
+            if (connectedKey != key) {
+                connectedKey = key
+                restartConnection(url, token)
+            } else if (_state.value.readyItems.isEmpty()) {
+                // Already connecting; still try cache once more if UI came up first.
+                maybeLoadCachedPlaylist()
+            }
+        }
+    }
+
+    /** Resume after a local stop: prefer server playlist, else last offline cache. */
     fun startPlayback() {
         viewModelScope.launch {
             val token = _state.value.deviceToken
@@ -338,14 +415,18 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 error = null,
             )
             val json = runCatching { repo.fetchPlaylist(serverUrl, token) }.getOrNull()
-            if (json == null) {
-                _state.value = _state.value.copy(
-                    status = "Waiting for content",
-                    error = "Could not load playlist from server",
-                )
+            if (json != null) {
+                applyPlaylistJson(json)
                 return@launch
             }
-            applyPlaylistJson(json)
+            // Server unreachable: resume from last cached playlist/media if available.
+            maybeLoadCachedPlaylist()
+            if (_state.value.readyItems.isEmpty()) {
+                _state.value = _state.value.copy(
+                    status = "Waiting for content",
+                    error = "Could not load playlist from server or cache",
+                )
+            }
         }
     }
 
