@@ -436,6 +436,12 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
 
     fun pair(code: String) {
         viewModelScope.launch {
+            val trimmed = code.trim()
+            // Explicit submit only (Pair button / IME Done). Do not call from code-entry.
+            if (trimmed.length < 4) {
+                _state.value = _state.value.copy(error = "Enter a pairing code, then tap Pair")
+                return@launch
+            }
             if (!_state.value.serverReachable) {
                 _state.value = _state.value.copy(error = "Connect to the server before pairing")
                 checkServerConnection()
@@ -450,7 +456,7 @@ class PlayerViewModel(app: Application) : AndroidViewModel(app) {
                 )
                 prefs.saveServerEndpoint(endpoint)
                 val url = endpoint.toUrl()
-                val result = repo.pair(url, code, android.os.Build.MODEL)
+                val result = repo.pair(url, trimmed, android.os.Build.MODEL)
                 prefs.savePairing(result.deviceToken, result.name)
             }.onFailure {
                 _state.value = _state.value.copy(

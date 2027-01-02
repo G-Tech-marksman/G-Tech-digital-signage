@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -37,8 +38,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -104,7 +107,11 @@ fun PairingScreen(
             fontWeight = FontWeight.SemiBold,
         )
         Text(
-            text = if (state.deviceToken == null) "Enter pairing code from the dashboard" else state.status,
+            text = if (state.deviceToken == null) {
+                "Enter pairing code from the dashboard, then tap Pair"
+            } else {
+                state.status
+            },
             color = Muted,
             fontSize = 15.sp,
             modifier = Modifier.padding(top = 6.dp, bottom = 16.dp),
@@ -315,13 +322,32 @@ private fun ConnectionTab(
     }
 
     if (state.deviceToken == null) {
+        // Pairing is explicit only: typing the code never submits. Apply via Pair
+        // button (or keyboard Done when the same enable rules pass). Shared by
+        // standard + T982 flavors — there is no separate T982 pairing UI.
+        val canPair = state.serverReachable &&
+            code.length >= 4 &&
+            host.isNotBlank() &&
+            port.isNotBlank() &&
+            !state.pairing
+        val keyboard = LocalSoftwareKeyboardController.current
+        fun applyPair() {
+            if (!canPair) return
+            keyboard?.hide()
+            onPublish()
+            onPair()
+        }
         OutlinedTextField(
             value = code,
             onValueChange = { onCodeChange(it.uppercase().take(8)) },
             label = { Text("Pairing code") },
             enabled = state.serverReachable,
             singleLine = true,
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
+            keyboardOptions = KeyboardOptions(
+                capitalization = KeyboardCapitalization.Characters,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(onDone = { applyPair() }),
             modifier = Modifier.fillMaxWidth(),
             colors = fieldColors(),
         )
@@ -331,21 +357,20 @@ private fun ConnectionTab(
                 color = Color(0xFFFFB4B4),
                 fontSize = 13.sp,
             )
+        } else {
+            Text(
+                text = "Enter the code, then tap Pair to apply",
+                color = Muted,
+                fontSize = 13.sp,
+            )
         }
         Button(
-            onClick = {
-                onPublish()
-                onPair()
-            },
-            enabled = state.serverReachable &&
-                code.length >= 4 &&
-                host.isNotBlank() &&
-                port.isNotBlank() &&
-                !state.pairing,
+            onClick = { applyPair() },
+            enabled = canPair,
             modifier = Modifier.fillMaxWidth().height(52.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF061018)),
         ) {
-            Text(if (state.pairing) "Pairing…" else "Pair device", fontWeight = FontWeight.Bold)
+            Text(if (state.pairing) "Pairing…" else "Pair", fontWeight = FontWeight.Bold)
         }
     } else {
         Text("Screen: ${state.screenName ?: "Player"}", color = Color.White)
