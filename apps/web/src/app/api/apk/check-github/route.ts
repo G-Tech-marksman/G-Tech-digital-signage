@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, json, error } from "@/lib/api";
 import { publicBaseUrl } from "@/lib/config";
+import { getApkGithubRuntime } from "@/lib/github-settings";
 import {
   apkKindLabel,
   detectApkKindFromFilename,
@@ -28,13 +29,10 @@ export async function GET() {
   if (response) return response;
   if (user!.role !== "admin") return error("Only admins can check APK updates", 403);
 
-  const repo =
-    process.env.SIGNAGE_GIT_URL?.replace(/\.git$/, "").replace(
-      "https://github.com/",
-      ""
-    ) || "G-Tech-marksman/G-Tech-digital-signage";
+  const gh = await getApkGithubRuntime();
+  const repo = gh.ownerRepo;
   const apiBase = `https://api.github.com/repos/${repo}`;
-  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
+  const token = gh.token;
 
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",

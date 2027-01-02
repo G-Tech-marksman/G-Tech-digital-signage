@@ -38,30 +38,123 @@ export default function DownloadsPage() {
   const [notes, setNotes] = useState("");
   const [busy, setBusy] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [settingsBusy, setSettingsBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [publicOrigin, setPublicOrigin] = useState("");
+  const [apkRepo, setApkRepo] = useState("G-Tech-marksman/G-Tech-digital-signage");
+  const [apkBranch, setApkBranch] = useState("feature/apk-downloads");
+  const [apkToken, setApkToken] = useState("");
+  const [apkTokenMeta, setApkTokenMeta] = useState({
+    configured: false,
+    masked: "",
+    saved: false,
+  });
 
   const load = useCallback(async () => {
     const res = await fetch("/api/apk");
     if (res.ok) setReleases(await res.json());
   }, []);
 
+  const loadGithubSettings = useCallback(async () => {
+    const res = await fetch("/api/system/github-settings");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!data.apk) return;
+    setApkRepo(data.apk.repo);
+    setApkBranch(data.apk.branch);
+    setApkTokenMeta({
+      configured: data.apk.tokenConfigured,
+      masked: data.apk.tokenMasked,
+      saved: data.apk.tokenSaved,
+    });
+  }, []);
+
   useEffect(() => {
     load();
+    loadGithubSettings();
     setPublicOrigin(window.location.origin);
-  }, [load]);
+  }, [load, loadGithubSettings]);
+
+  async function saveApkGithubSettings() {
+    setSettingsBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const body: { apk: { repo: string; branch: string; token?: string } } = {
+        apk: { repo: apkRepo, branch: apkBranch },
+      };
+      if (apkToken.trim()) body.apk.token = apkToken.trim();
+      const res = await fetch("/api/system/github-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save GitHub settings");
+      setApkRepo(data.apk.repo);
+      setApkBranch(data.apk.branch);
+      setApkTokenMeta({
+        configured: data.apk.tokenConfigured,
+        masked: data.apk.tokenMasked,
+        saved: data.apk.tokenSaved,
+      });
+      setApkToken("");
+      setMessage("APK GitHub settings saved");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save GitHub settings");
+    } finally {
+      setSettingsBusy(false);
+    }
+  }
+
+  async function clearApkToken() {
+    setSettingsBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const res = await fetch("/api/system/github-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apk: { token: "" } }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to clear token");
+      setApkTokenMeta({
+        configured: data.apk.tokenConfigured,
+        masked: data.apk.tokenMasked,
+        saved: data.apk.tokenSaved,
+      });
+      setApkToken("");
+      setMessage("APK token cleared (env fallback still applies if set)");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to clear token");
+    } finally {
+      setSettingsBusy(false);
+    }
+  }
 
   async function syncFromGithub() {
     setSyncing(true);
     setError("");
     setMessage("");
     try {
-      const res = await fetch("/api/apk/sync-github", { method: "POST" });
+      const payload: { repo?: string; branch?: string; token?: string } = {
+        repo: apkRepo,
+        branch: apkBranch,
+      };
+      if (apkToken.trim()) payload.token = apkToken.trim();
+      const res = await fetch("/api/apk/sync-github", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "GitHub sync failed");
       setMessage(data.message || "Synced from GitHub");
+      setApkToken("");
       await load();
+      await loadGithubSettings();
     } catch (err) {
       setError(err instanceof Error ? err.message : "GitHub sync failed");
     } finally {
@@ -224,8 +317,67 @@ export default function DownloadsPage() {
         <div style={{ fontWeight: 700 }}>GitHub APK update</div>
         <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem" }}>
           Pulls player and management `.apk` assets from the latest GitHub Release onto this server.
+          Repo, branch, and token are saved on this server (token is encrypted and masked in the API).
         </p>
+        <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
+            GitHub repo (owner/repo or URL)
+          </span>
+          <input
+            className="input"
+            value={apkRepo}
+            onChange={(e) => setApkRepo(e.target.value)}
+            placeholder="owner/repo"
+          />
+        </label>
+        <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>Branch</span>
+          <input
+            className="input"
+            value={apkBranch}
+            onChange={(e) => setApkBranch(e.target.value)}
+            placeholder="Branch"
+          />
+        </label>
+        <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
+            GitHub token
+            {apkTokenMeta.configured
+              ? ` · saved as ${apkTokenMeta.masked}${apkTokenMeta.saved ? "" : " (from env)"}`
+              : " · not configured"}
+          </span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="off"
+            value={apkToken}
+            onChange={(e) => setApkToken(e.target.value)}
+            placeholder={
+              apkTokenMeta.configured
+                ? "Leave blank to keep saved token"
+                : "ghp_… or github_pat_…"
+            }
+          />
+        </label>
         <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={saveApkGithubSettings}
+            disabled={syncing || settingsBusy}
+          >
+            {settingsBusy ? "Saving…" : "Save GitHub settings"}
+          </button>
+          {apkTokenMeta.saved ? (
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={clearApkToken}
+              disabled={syncing || settingsBusy}
+            >
+              Clear saved token
+            </button>
+          ) : null}
           <button
             className="btn btn-ghost"
             type="button"
@@ -256,7 +408,7 @@ export default function DownloadsPage() {
                 setSyncing(false);
               }
             }}
-            disabled={syncing}
+            disabled={syncing || settingsBusy}
           >
             {syncing ? "Working…" : "Check for update"}
           </button>
@@ -264,7 +416,7 @@ export default function DownloadsPage() {
             className="btn btn-primary"
             type="button"
             onClick={syncFromGithub}
-            disabled={syncing}
+            disabled={syncing || settingsBusy}
           >
             {syncing ? "Deploying…" : "Download & deploy both"}
           </button>

@@ -33,6 +33,15 @@ type ApkCheck = {
   } | null;
 };
 
+type GithubPathSettings = {
+  repoUrl: string;
+  repo: string;
+  branch: string;
+  tokenConfigured: boolean;
+  tokenMasked: string;
+  tokenSaved: boolean;
+};
+
 function formatBytes(n: number) {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
@@ -44,6 +53,22 @@ export default function UpdatesPage() {
   const [repoUrl, setRepoUrl] = useState(
     "https://github.com/G-Tech-marksman/G-Tech-digital-signage.git"
   );
+  const [siteToken, setSiteToken] = useState("");
+  const [siteTokenMeta, setSiteTokenMeta] = useState({
+    configured: false,
+    masked: "",
+    saved: false,
+  });
+  const [apkRepo, setApkRepo] = useState("G-Tech-marksman/G-Tech-digital-signage");
+  const [apkBranch, setApkBranch] = useState("feature/apk-downloads");
+  const [apkToken, setApkToken] = useState("");
+  const [apkTokenMeta, setApkTokenMeta] = useState({
+    configured: false,
+    masked: "",
+    saved: false,
+  });
+  const [settingsBusy, setSettingsBusy] = useState<"site" | "apk" | null>(null);
+  const [settingsMessage, setSettingsMessage] = useState("");
   const [job, setJob] = useState<UpdateJob | null>(null);
   const [uploadPercent, setUploadPercent] = useState(0);
   const [uploading, setUploading] = useState(false);
@@ -66,6 +91,30 @@ export default function UpdatesPage() {
       pollRef.current = null;
     }
   };
+
+  const applySettings = useCallback((site: GithubPathSettings, apk: GithubPathSettings) => {
+    setRepoUrl(site.repoUrl);
+    setBranch(site.branch);
+    setSiteTokenMeta({
+      configured: site.tokenConfigured,
+      masked: site.tokenMasked,
+      saved: site.tokenSaved,
+    });
+    setApkRepo(apk.repo);
+    setApkBranch(apk.branch);
+    setApkTokenMeta({
+      configured: apk.tokenConfigured,
+      masked: apk.tokenMasked,
+      saved: apk.tokenSaved,
+    });
+  }, []);
+
+  const loadGithubSettings = useCallback(async () => {
+    const res = await fetch("/api/system/github-settings");
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.site && data.apk) applySettings(data.site, data.apk);
+  }, [applySettings]);
 
   const pollJob = useCallback((id: string) => {
     stopPoll();
@@ -108,8 +157,109 @@ export default function UpdatesPage() {
       }
     })();
     loadLocalApk();
+    loadGithubSettings();
     return () => stopPoll();
-  }, [pollJob, loadLocalApk]);
+  }, [pollJob, loadLocalApk, loadGithubSettings]);
+
+  async function saveSiteSettings() {
+    setSettingsBusy("site");
+    setSettingsMessage("");
+    setError("");
+    try {
+      const body: {
+        site: { repoUrl: string; branch: string; token?: string | null };
+      } = {
+        site: { repoUrl, branch },
+      };
+      if (siteToken.trim()) body.site.token = siteToken.trim();
+      const res = await fetch("/api/system/github-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save site settings");
+      applySettings(data.site, data.apk);
+      setSiteToken("");
+      setSettingsMessage("Site GitHub settings saved");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to save site settings");
+    } finally {
+      setSettingsBusy(null);
+    }
+  }
+
+  async function clearSiteToken() {
+    setSettingsBusy("site");
+    setSettingsMessage("");
+    setError("");
+    try {
+      const res = await fetch("/api/system/github-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ site: { token: "" } }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to clear token");
+      applySettings(data.site, data.apk);
+      setSiteToken("");
+      setSettingsMessage("Site token cleared (env fallback still applies if set)");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to clear token");
+    } finally {
+      setSettingsBusy(null);
+    }
+  }
+
+  async function saveApkSettings() {
+    setSettingsBusy("apk");
+    setSettingsMessage("");
+    setApkError("");
+    try {
+      const body: {
+        apk: { repo: string; branch: string; token?: string | null };
+      } = {
+        apk: { repo: apkRepo, branch: apkBranch },
+      };
+      if (apkToken.trim()) body.apk.token = apkToken.trim();
+      const res = await fetch("/api/system/github-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to save APK settings");
+      applySettings(data.site, data.apk);
+      setApkToken("");
+      setSettingsMessage("APK GitHub settings saved");
+    } catch (err) {
+      setApkError(err instanceof Error ? err.message : "Failed to save APK settings");
+    } finally {
+      setSettingsBusy(null);
+    }
+  }
+
+  async function clearApkToken() {
+    setSettingsBusy("apk");
+    setSettingsMessage("");
+    setApkError("");
+    try {
+      const res = await fetch("/api/system/github-settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ apk: { token: "" } }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to clear token");
+      applySettings(data.site, data.apk);
+      setApkToken("");
+      setSettingsMessage("APK token cleared (env fallback still applies if set)");
+    } catch (err) {
+      setApkError(err instanceof Error ? err.message : "Failed to clear token");
+    } finally {
+      setSettingsBusy(null);
+    }
+  }
 
   async function checkApkUpdate() {
     setApkBusy("check");
@@ -138,7 +288,16 @@ export default function UpdatesPage() {
     setApkError("");
     setApkMessage("");
     try {
-      const res = await fetch("/api/apk/sync-github", { method: "POST" });
+      const payload: { repo?: string; branch?: string; token?: string } = {
+        repo: apkRepo,
+        branch: apkBranch,
+      };
+      if (apkToken.trim()) payload.token = apkToken.trim();
+      const res = await fetch("/api/apk/sync-github", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "APK deploy failed");
       setApkMessage(data.message || "APK downloaded and deployed");
@@ -151,7 +310,8 @@ export default function UpdatesPage() {
         });
       }
       await loadLocalApk();
-      // Refresh check status after deploy
+      await loadGithubSettings();
+      setApkToken("");
       const checkRes = await fetch("/api/apk/check-github");
       if (checkRes.ok) setApkCheck(await checkRes.json());
     } catch (err) {
@@ -165,16 +325,20 @@ export default function UpdatesPage() {
     e.preventDefault();
     setError("");
     setUploadPercent(0);
+    const payload: { repoUrl: string; branch: string; token?: string } = { repoUrl, branch };
+    if (siteToken.trim()) payload.token = siteToken.trim();
     const res = await fetch("/api/system/update/github", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ repoUrl, branch }),
+      body: JSON.stringify(payload),
     });
     const data = await res.json();
     if (!res.ok) {
       setError(data.error || "GitHub update failed to start");
       return;
     }
+    setSiteToken("");
+    await loadGithubSettings();
     setJob(data);
     pollJob(data.id);
   }
@@ -260,7 +424,65 @@ export default function UpdatesPage() {
             {apkCheck.updateAvailable ? " · newer than server" : " · already deployed"}
           </div>
         ) : null}
+        <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
+            APK GitHub repo (owner/repo or URL)
+          </span>
+          <input
+            className="input"
+            value={apkRepo}
+            onChange={(e) => setApkRepo(e.target.value)}
+            placeholder="owner/repo"
+          />
+        </label>
+        <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>APK branch</span>
+          <input
+            className="input"
+            value={apkBranch}
+            onChange={(e) => setApkBranch(e.target.value)}
+            placeholder="Branch"
+          />
+        </label>
+        <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
+            APK GitHub token
+            {apkTokenMeta.configured
+              ? ` · saved as ${apkTokenMeta.masked}${apkTokenMeta.saved ? "" : " (from env)"}`
+              : " · not configured"}
+          </span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="off"
+            value={apkToken}
+            onChange={(e) => setApkToken(e.target.value)}
+            placeholder={
+              apkTokenMeta.configured
+                ? "Leave blank to keep saved token"
+                : "ghp_… or github_pat_…"
+            }
+          />
+        </label>
         <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={saveApkSettings}
+            disabled={settingsBusy !== null || apkBusy !== null}
+          >
+            {settingsBusy === "apk" ? "Saving…" : "Save APK GitHub settings"}
+          </button>
+          {apkTokenMeta.saved ? (
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={clearApkToken}
+              disabled={settingsBusy !== null || apkBusy !== null}
+            >
+              Clear saved APK token
+            </button>
+          ) : null}
           <button
             className="btn btn-ghost"
             type="button"
@@ -326,6 +548,12 @@ export default function UpdatesPage() {
         ) : null}
       </div>
 
+      {settingsMessage ? (
+        <div className="panel" style={{ padding: "0.9rem 1.1rem", color: "var(--accent)" }}>
+          {settingsMessage}
+        </div>
+      ) : null}
+
       {error ? (
         <div className="panel" style={{ padding: "0.9rem 1.1rem", color: "#ffb4b4" }}>
           {error}
@@ -334,11 +562,72 @@ export default function UpdatesPage() {
 
       <form className="panel" onSubmit={updateFromGithub} style={{ padding: "1.1rem", display: "grid", gap: "0.75rem" }}>
         <div style={{ fontWeight: 700 }}>Update from GitHub</div>
-        <input className="input" value={repoUrl} onChange={(e) => setRepoUrl(e.target.value)} placeholder="Repo URL" />
-        <input className="input" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="Branch" />
-        <button className="btn btn-primary" type="submit" style={{ justifySelf: "start" }} disabled={uploading || job?.status === "running"}>
-          Pull & deploy from GitHub
-        </button>
+        <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>Repo URL or owner/repo</span>
+          <input
+            className="input"
+            value={repoUrl}
+            onChange={(e) => setRepoUrl(e.target.value)}
+            placeholder="Repo URL"
+          />
+        </label>
+        <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>Branch</span>
+          <input
+            className="input"
+            value={branch}
+            onChange={(e) => setBranch(e.target.value)}
+            placeholder="Branch"
+          />
+        </label>
+        <label style={{ display: "grid", gap: 4 }}>
+          <span style={{ fontSize: "0.85rem", color: "var(--muted)" }}>
+            GitHub token
+            {siteTokenMeta.configured
+              ? ` · saved as ${siteTokenMeta.masked}${siteTokenMeta.saved ? "" : " (from env)"}`
+              : " · not configured"}
+          </span>
+          <input
+            className="input"
+            type="password"
+            autoComplete="off"
+            value={siteToken}
+            onChange={(e) => setSiteToken(e.target.value)}
+            placeholder={
+              siteTokenMeta.configured
+                ? "Leave blank to keep saved token"
+                : "ghp_… or github_pat_…"
+            }
+          />
+        </label>
+        <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
+          <button
+            className="btn btn-ghost"
+            type="button"
+            onClick={saveSiteSettings}
+            disabled={settingsBusy !== null || uploading || job?.status === "running"}
+          >
+            {settingsBusy === "site" ? "Saving…" : "Save GitHub settings"}
+          </button>
+          {siteTokenMeta.saved ? (
+            <button
+              className="btn btn-ghost"
+              type="button"
+              onClick={clearSiteToken}
+              disabled={settingsBusy !== null || uploading || job?.status === "running"}
+            >
+              Clear saved token
+            </button>
+          ) : null}
+          <button
+            className="btn btn-primary"
+            type="submit"
+            style={{ justifySelf: "start" }}
+            disabled={uploading || job?.status === "running"}
+          >
+            Pull & deploy from GitHub
+          </button>
+        </div>
       </form>
 
       <form className="panel" onSubmit={uploadZip} style={{ padding: "1.1rem", display: "grid", gap: "0.75rem" }}>

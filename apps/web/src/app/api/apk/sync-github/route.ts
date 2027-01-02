@@ -4,6 +4,7 @@ import path from "path";
 import { prisma } from "@/lib/prisma";
 import { requireAdmin, json, error } from "@/lib/api";
 import { apkRoot, publicBaseUrl } from "@/lib/config";
+import { getApkGithubRuntime, updateGithubSettings } from "@/lib/github-settings";
 import {
   apkKindLabel,
   detectApkKindFromFilename,
@@ -128,13 +129,35 @@ export async function POST(req: Request) {
     return null;
   })();
 
-  const repo =
-    process.env.SIGNAGE_GIT_URL?.replace(/\.git$/, "").replace(
-      "https://github.com/",
-      ""
-    ) || "G-Tech-marksman/G-Tech-digital-signage";
+  const body = await req.json().catch(() => ({} as Record<string, unknown>));
+  const bodyRepo =
+    body?.repoUrl != null
+      ? String(body.repoUrl)
+      : body?.repo != null
+        ? String(body.repo)
+        : undefined;
+  const bodyBranch = body?.branch != null ? String(body.branch) : undefined;
+  const bodyToken =
+    body?.token === undefined || body?.token === null ? undefined : String(body.token);
+
+  if (bodyRepo || bodyBranch || (bodyToken && bodyToken.trim())) {
+    try {
+      await updateGithubSettings({
+        apk: {
+          repoUrl: bodyRepo,
+          branch: bodyBranch,
+          token: bodyToken && bodyToken.trim() ? bodyToken : undefined,
+        },
+      });
+    } catch (e) {
+      return error(e instanceof Error ? e.message : "Invalid GitHub settings");
+    }
+  }
+
+  const gh = await getApkGithubRuntime();
+  const repo = gh.ownerRepo;
   const apiBase = `https://api.github.com/repos/${repo}`;
-  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
+  const token = (bodyToken && bodyToken.trim()) || gh.token;
 
   const headers: Record<string, string> = {
     Accept: "application/vnd.github+json",

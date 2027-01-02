@@ -133,3 +133,25 @@ model About {
   linkedin  String   @default("")
   updatedAt DateTime @updatedAt
 }
+
+/**
+ * Singleton row id = "default" — Dashboard → Updates / Downloads.
+ * Tokens are AES-GCM encrypted at rest (key derived from JWT_SECRET); APIs only return masked values.
+ */
+model GithubSettings {
+  id String @id @default("default")
+
+  /** Site / system updater clone URL (https://github.com/owner/repo.git) */
+  siteRepoUrl String @default("https://github.com/G-Tech-marksman/G-Tech-digital-signage.git")
+  siteBranch  String @default("feature/apk-downloads")
+  /** Encrypted GitHub token for site updater; empty = fall back to env GITHUB_TOKEN */
+  siteTokenEnc String @default("")
+
+  /** APK sync repo as owner/repo or full GitHub URL */
+  apkRepo    String @default("G-Tech-marksman/G-Tech-digital-signage")
+  apkBranch  String @default("feature/apk-downloads")
+  /** Encrypted GitHub token for APK check/sync; empty = fall back to env GITHUB_TOKEN */
+  apkTokenEnc String @default("")
+
+  updatedAt DateTime @updatedAt
+}

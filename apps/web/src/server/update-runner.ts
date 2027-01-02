@@ -2,6 +2,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import path from "path";
 import { randomUUID } from "crypto";
+import { getSiteGithubRuntime } from "@/lib/github-settings";
 
 export type UpdateJob = {
   id: string;
@@ -106,6 +107,7 @@ async function rebuildStack(job: UpdateJob) {
 export function startGithubUpdate(opts: {
   repoUrl?: string;
   branch?: string;
+  token?: string;
 }) {
   const id = randomUUID();
   const job: UpdateJob = {
@@ -131,17 +133,19 @@ export function startGithubUpdate(opts: {
         });
 
         const root = hostSignageRoot();
-        const repo =
-          opts.repoUrl ||
-          process.env.SIGNAGE_GIT_URL ||
-          "https://github.com/G-Tech-marksman/G-Tech-digital-signage.git";
-        const branch =
-          opts.branch || process.env.SIGNAGE_GIT_BRANCH || "feature/apk-downloads";
+        const saved = await getSiteGithubRuntime();
+        const repo = opts.repoUrl || saved.repoUrl;
+        const branch = opts.branch || saved.branch;
         const work = path.join(updatesRoot(), `github-${id}`);
         fs.rmSync(work, { recursive: true, force: true });
         fs.mkdirSync(work, { recursive: true });
 
-        const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
+        const token =
+          (opts.token && opts.token.trim()) ||
+          saved.token ||
+          process.env.GITHUB_TOKEN ||
+          process.env.GH_TOKEN ||
+          "";
         let cloneUrl = repo;
         if (token && cloneUrl.startsWith("https://")) {
           cloneUrl = cloneUrl.replace(
